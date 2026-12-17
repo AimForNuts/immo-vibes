@@ -1,33 +1,21 @@
-const MAX_RETRIES = 10;
-const RESET_BUFFER_MS = 500;
-const MIN_WAIT_MS = 1000;
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import type { SharedRequestStatus } from "@/lib/idlemmo-request-coordinator";
 
-export interface IdleMmoRateLimitSnapshot {
+export interface IdleMmoRateLimitSnapshot extends SharedRequestStatus {
   keyId: string;
-  remaining: number | null;
-  resetAt: number;
-  updatedAt: number;
 }
 
-interface CoordinatorState {
-  tail: Promise<void>;
-  snapshot: IdleMmoRateLimitSnapshot;
+interface CoordinatorNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
 }
 
-const serverCoordinators = new Map<string, CoordinatorState>();
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function parseIntegerHeader(value: string | null) {
-  if (value === null) return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function getWaitMs(resetAt: number) {
-  return Math.max(MIN_WAIT_MS, resetAt * 1000 - Date.now() + RESET_BUFFER_MS);
+async function coordinatorForKey(token: string) {
+  const { env } = await getCloudflareContext({ async: true });
+  const namespace = (env as { IDLEMMO_REQUESTS?: CoordinatorNamespace }).IDLEMMO_REQUESTS;
+  if (!namespace) throw new Error("Shared IdleMMO request coordinator is unavailable. Configure IDLEMMO_REQUESTS before making API requests.");
+  const keyId = await getIdleMmoApiKeyId(token);
+  return { keyId, stub: namespace.get(namespace.idFromName(keyId)) };
 }
 
 export async function getIdleMmoApiKeyId(token: string): Promise<string> {
@@ -54,57 +42,25 @@ export function forwardIdleMmoRateLimitSnapshot(snapshot: IdleMmoRateLimitSnapsh
 }
 
 export async function getIdleMmoRateLimitSnapshot(token: string) {
-  return serverCoordinators.get(await getIdleMmoApiKeyId(token))?.snapshot ?? null;
+  const { keyId, stub } = await coordinatorForKey(token);
+  const response = await stub.fetch(new Request("https://idlemmo-coordinator/status"));
+  if (!response.ok) throw new Error("Shared IdleMMO request status is unavailable.");
+  return { ...await response.json() as SharedRequestStatus, keyId };
 }
 
 export async function rateLimitedIdleMmoFetch(
   token: string,
   input: string,
-  init: RequestInit & { next?: { revalidate?: number } } = {}
+  init: RequestInit & { next?: { revalidate?: number }; waitMs?: number } = {}
 ): Promise<Response> {
-  const keyId = await getIdleMmoApiKeyId(token);
-  let state = serverCoordinators.get(keyId);
-  if (!state) {
-    state = {
-      tail: Promise.resolve(),
-      snapshot: { keyId, remaining: null, resetAt: 0, updatedAt: 0 },
-    };
-    serverCoordinators.set(keyId, state);
-  }
-
-  const run = async () => {
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      if (state.snapshot.remaining !== null && state.snapshot.remaining <= 0) {
-        await sleep(getWaitMs(state.snapshot.resetAt));
-      }
-
-      const res = await fetch(input, init);
-      const remaining = parseIntegerHeader(res.headers.get("x-ratelimit-remaining"));
-      const resetAt = parseIntegerHeader(res.headers.get("x-ratelimit-reset"));
-      state.snapshot = {
-        keyId,
-        remaining: remaining ?? state.snapshot.remaining,
-        resetAt: resetAt ?? state.snapshot.resetAt,
-        updatedAt: Date.now(),
-      };
-
-      if (res.status !== 429) return res;
-
-      state.snapshot = { ...state.snapshot, remaining: 0 };
-      if (attempt >= MAX_RETRIES) return res;
-
-      const retryAfter = parseIntegerHeader(res.headers.get("retry-after"));
-      await res.body?.cancel();
-      await sleep(retryAfter !== null ? Math.max(MIN_WAIT_MS, retryAfter * 1000) : getWaitMs(state.snapshot.resetAt));
-    }
-
-    throw new Error("IdleMMO API returned persistent 429");
-  };
-
-  const next = state.tail.then(run, run);
-  state.tail = next.then(
-    () => undefined,
-    () => undefined
-  );
-  return next;
+  init.signal?.throwIfAborted();
+  const { stub } = await coordinatorForKey(token);
+  init.signal?.throwIfAborted();
+  const headers = new Headers({ Authorization: `Bearer ${token}` });
+  if (init.waitMs !== undefined) headers.set("x-idlemmo-wait-ms", String(init.waitMs));
+  if (init.next?.revalidate) headers.set("x-idlemmo-cache-seconds", String(init.next.revalidate));
+  // Only the coordinator performs upstream fetches. Never fall back to a process-local queue.
+  return stub.fetch(new Request(`https://idlemmo-coordinator/request?url=${encodeURIComponent(input)}`, {
+    method: init.method ?? "GET", headers, signal: init.signal,
+  }));
 }

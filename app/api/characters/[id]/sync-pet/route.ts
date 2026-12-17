@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { getCharacterPets, type CharacterPet } from "@/lib/idlemmo";
+import { RateLimitError, getCharacterPets, type CharacterPet } from "@/lib/idlemmo";
 import { upsertSyncedCharacterPet } from "@/lib/services/character-pets.service";
 
 async function fetchEquippedPet(
@@ -28,6 +28,7 @@ export async function POST(
   try {
     pet = await fetchEquippedPet(characterHashedId, token);
   } catch (e) {
+    if (e instanceof RateLimitError) return e.toResponse();
     const msg = e instanceof Error ? e.message : "Unknown error";
     return NextResponse.json({ error: `Failed to fetch pet: ${msg}` }, { status: 502 });
   }

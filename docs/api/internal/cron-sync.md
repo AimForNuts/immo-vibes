@@ -1,5 +1,8 @@
 # Cron Sync Routes
 
+All live requests now pass through the per-key `IDLEMMO_REQUESTS` Durable Object, shared with browser pages, API Inspector, and manual syncs. Price/recipe syncs use `lib/services/idlemmo-sync.service.ts` with a four-minute batch deadline. Catalog cron also has a four-minute budget and resumes from its saved type cursor through `lib/services/item-catalog-sync.service.ts`. On quota deferral or deadline, batches stop with HTTP 429 rather than nesting retry loops; completed writes remain saved. Cron state becomes `failed` and the visible progress log records `deferred: true` and `retryAfterMs`. Retry after the reset. See [shared request API](idlemmo-requests.md).
+
+
 Server-only routes called by Cloudflare Cron Triggers. They are not called from the UI.
 
 Sources:

@@ -144,7 +144,7 @@ Tracks progress of automated cron jobs and gates downstream syncs. This table no
 |---|---|---|
 | `job` | text PK | `'items'` \| `'recipes'` \| `'inspect'` \| `'prices'` |
 | `status` | text | `'idle'` \| `'running'` \| `'done'` \| `'failed'` |
-| `current_type_index` | integer | Index into `IDLEMMO_ITEM_TYPES` — prices/inspect only |
+| `current_type_index` | integer | Index into `IDLEMMO_ITEM_TYPES`; catalog cron saves the first unfinished type for retry/resume; also used by prices/inspect |
 | `current_page` | integer | Pagination within the active type — prices only |
 | `started_at` | timestamp | When the current run started |
 | `completed_at` | timestamp | When the current run finished (null while running) |
@@ -502,7 +502,7 @@ items.store_price items.effects    (per tier)
 zones.*  (populated separately — not part of the item sync pipeline)
 ```
 
-- **sync-items**: catalog only (name, type, quality, image, vendor price, store price)
+- **sync-items**: catalog only (name, type, quality, image, vendor price, store price). The cron workflow saves `sync_state.current_type_index` after each completed type; quota deferrals retain the first unfinished type for the next invocation. Live requests pass through the per-key `IDLEMMO_REQUESTS` Durable Object before fetching.
 - **sync-inspect**: inspect API — stats, tiers, recipe, effects. Must run after sync-items. Does **not** write `where_to_find` — location data now lives in `zones`.
 - **sync-prices**: market-history API — last sold price per tier. Must run after sync-items.
 

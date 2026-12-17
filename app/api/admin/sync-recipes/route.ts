@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { countMissingRecipeResults, getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/services/items.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
+import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
 
 export const maxDuration = 300;
 
@@ -71,37 +72,14 @@ export async function POST(request: NextRequest) {
 
   const rows = await getMissingRecipeResultItemIds(page, pageSize);
 
-  const reqHeaders = { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" };
   let populated = 0;
   let noData    = 0;
   let errors    = 0;
 
   // Header-driven rate limit state — no hardcoded assumptions
-  const rl = { remaining: null as number | null, resetAt: 0 };
-  const MAX_RETRIES = 10;
-
-  async function rateLimitedFetch(url: string): Promise<Response> {
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      if (rl.remaining !== null && rl.remaining <= 0) {
-        const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-        await new Promise((r) => setTimeout(r, waitMs));
-      }
-
-      const res = await fetch(url, { headers: reqHeaders, cache: "no-store" });
-      const rem = res.headers.get("x-ratelimit-remaining");
-      const rst = res.headers.get("x-ratelimit-reset");
-      if (rem !== null) rl.remaining = parseInt(rem, 10);
-      if (rst !== null) rl.resetAt   = parseInt(rst, 10);
-
-      if (res.status !== 429) return res;
-
-      rl.remaining = 0;
-      const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-
-    throw new Error(`Max retries (${MAX_RETRIES}) exceeded — API returning persistent 429`);
-  }
+  const rateLimitedFetch = createIdleMmoSyncFetcher({
+    token, signal: request.signal, job: "recipes", source: "admin", userId: session.user.id,
+  });
 
   for (const { hashedId } of rows) {
     try {
@@ -134,6 +112,7 @@ export async function POST(request: NextRequest) {
         errors++;
       }
     } catch (err) {
+      if (err instanceof IdleMmoSyncDeferred) return err.response;
       console.error(`[sync-recipes] ${hashedId}: unexpected error`, err);
       errors++;
     }

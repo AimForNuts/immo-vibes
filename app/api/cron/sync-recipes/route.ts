@@ -5,6 +5,7 @@ import { getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/service
 import { getFirstAdminIdleMMOToken } from "@/lib/services/auth-users.service";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
+import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
 
 export const maxDuration = 300;
 
@@ -86,32 +87,10 @@ export async function POST(request: NextRequest) {
     details: { source: "cron", pageSize: PAGE_SIZE },
   });
 
-  const reqHeaders = {
-    Authorization: `Bearer ${token}`,
-    "User-Agent": "ImmoWebSuite/1.0",
-  };
 
-  const rl = { remaining: null as number | null, resetAt: 0 };
-  const MAX_RETRIES = 10;
-
-  async function rateLimitedFetch(url: string): Promise<Response> {
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      if (rl.remaining !== null && rl.remaining <= 0) {
-        const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-        await new Promise((r) => setTimeout(r, waitMs));
-      }
-      const res = await fetch(url, { headers: reqHeaders, cache: "no-store" });
-      const rem = res.headers.get("x-ratelimit-remaining");
-      const rst = res.headers.get("x-ratelimit-reset");
-      if (rem !== null) rl.remaining = parseInt(rem, 10);
-      if (rst !== null) rl.resetAt   = parseInt(rst, 10);
-      if (res.status !== 429) return res;
-      rl.remaining = 0;
-      const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-    throw new Error(`Max retries (${MAX_RETRIES}) exceeded`);
-  }
+  const rateLimitedFetch = createIdleMmoSyncFetcher({
+    token, signal: request.signal, job: "recipes", source: "cron",
+  });
 
   let populated = 0;
   let noData    = 0;
@@ -148,6 +127,7 @@ export async function POST(request: NextRequest) {
           errors++;
         }
       } catch (err) {
+        if (err instanceof IdleMmoSyncDeferred) return err.response;
         console.error(`[cron/sync-recipes] ${hashedId}: error`, err);
         errors++;
       }

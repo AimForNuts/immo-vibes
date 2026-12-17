@@ -1,5 +1,11 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getAllGuildActivity } from "@/lib/services/guild-activity.service";
+
+const sharedFetch = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/idlemmo-rate-limit", () => ({ rateLimitedIdleMmoFetch: sharedFetch }));
+
+// Test pagination independently of the durable admission service.
+beforeEach(() => { sharedFetch.mockImplementation((_token: string, url: string, init: RequestInit) => fetch(url, init)); });
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -20,27 +26,20 @@ it("follows next_page, deduplicates entries, and stops at the final page", async
   expect(fetch.mock.calls[1][0]).toContain("page=3");
 });
 
-it("waits for reset before requesting another page", async () => {
-  vi.useFakeTimers(); vi.setSystemTime(0);
+it("delegates quota waiting to shared admission before requesting another page", async () => {
   const fetch = vi.fn().mockResolvedValueOnce(response(1, 2, 0)).mockResolvedValueOnce(response(2, null));
   vi.stubGlobal("fetch", fetch);
-  const pending = getAllGuildActivity(4, "token");
-  await vi.advanceTimersByTimeAsync(60000);
-  expect(fetch).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(500);
-  expect((await pending).ok).toBe(true);
+  expect((await getAllGuildActivity(4, "token")).ok).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(2);
+  expect(sharedFetch).toHaveBeenLastCalledWith("token", expect.any(String), expect.objectContaining({ waitMs: 65000 }));
 });
 
-it("retries the same page after a 429", async () => {
-  vi.useFakeTimers(); vi.setSystemTime(0);
+it("returns a shared deferral without multiplying retries", async () => {
   const fetch = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 429 }))
     .mockResolvedValueOnce(response(1, null));
   vi.stubGlobal("fetch", fetch);
-  const pending = getAllGuildActivity(4, "token");
-  await vi.advanceTimersByTimeAsync(1000);
-  expect((await pending).ok).toBe(true);
-  expect(fetch.mock.calls[0][0]).toBe(fetch.mock.calls[1][0]);
+  expect(await getAllGuildActivity(4, "token")).toMatchObject({ ok: false, status: 429 });
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 it("rejects non-advancing pagination without returning partial activity", async () => {

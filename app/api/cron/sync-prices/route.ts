@@ -6,6 +6,7 @@ import { insertMarketPriceHistory } from "@/lib/services/market-price-history.se
 import { getFirstAdminIdleMMOToken } from "@/lib/services/auth-users.service";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
+import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
 
 export const maxDuration = 300;
 
@@ -75,29 +76,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ synced: 0, skipped: 0, total: 0 });
   }
 
-  const reqHeaders = { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" };
-  const rl = { remaining: null as number | null, resetAt: 0 };
-  const MAX_RETRIES = 10;
-
-  async function rateLimitedFetch(url: string): Promise<Response> {
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      if (rl.remaining !== null && rl.remaining <= 0) {
-        const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-        await new Promise((r) => setTimeout(r, waitMs));
-      }
-      const res = await fetch(url, { headers: reqHeaders, cache: "no-store" });
-      const rem = res.headers.get("x-ratelimit-remaining");
-      const rst = res.headers.get("x-ratelimit-reset");
-      if (rem !== null) rl.remaining = parseInt(rem, 10);
-      if (rst !== null) rl.resetAt   = parseInt(rst, 10);
-      if (res.status !== 429) return res;
-      // 429 — wait exactly as long as the API instructs, then retry
-      rl.remaining = 0;
-      const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-    throw new Error(`Max retries (${MAX_RETRIES}) exceeded — API returning persistent 429`);
-  }
+  const rateLimitedFetch = createIdleMmoSyncFetcher({
+    token, signal: request.signal, job: "prices", source: "cron",
+  });
 
   let synced  = 0;
   let skipped = 0;
@@ -161,7 +142,8 @@ export async function POST(request: NextRequest) {
       } else {
         skipped++;
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof IdleMmoSyncDeferred) return error.response;
       skipped++;
     }
   }

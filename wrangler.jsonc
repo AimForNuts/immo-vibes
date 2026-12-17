@@ -10,6 +10,14 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "durable_objects": {
+    "bindings": [
+      { "name": "IDLEMMO_REQUESTS", "class_name": "IdleMmoRequestCoordinator" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1-idlemmo-requests", "new_sqlite_classes": ["IdleMmoRequestCoordinator"] }
+  ],
   "d1_databases": [
     {
       "binding": "IMMO_SYNC_DB",

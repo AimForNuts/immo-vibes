@@ -3,7 +3,7 @@
  *
  * All functions require a Bearer token (stored per-user in the DB).
  * Base URL: https://api.idle-mmo.com
- * Cache: 60-second ISR revalidation on all requests.
+ * Cache: callers read stored app data first; live requests use shared admission.
  *
  * Endpoint reference: docs/api/
  * Game mechanic formulas: docs/game-mechanics/
@@ -14,8 +14,6 @@ import { rateLimitedIdleMmoFetch } from "@/lib/idlemmo-rate-limit";
 
 const BASE = "https://api.idle-mmo.com";
 
-const MAX_RETRIES = 3;
-
 /**
  * Thrown by searchItemsByTypePage when the IdleMMO API responds with 429.
  * Contains retryAfterMs so callers can wait the correct amount before retrying.
@@ -23,38 +21,33 @@ const MAX_RETRIES = 3;
 export class RateLimitError extends Error {
   readonly retryAfterMs: number;
   constructor(retryAfterMs: number) {
-    super("IdleMMO API returned 429");
+    super(`API key quota reached. Retry in ${Math.ceil(retryAfterMs / 1000)} seconds; shared requests are paused.`);
     this.name = "RateLimitError";
     this.retryAfterMs = retryAfterMs;
+  }
+  toResponse() {
+    return Response.json({ error: this.message, retryAfterMs: this.retryAfterMs }, {
+      status: 429,
+      headers: { "Retry-After": String(Math.ceil(this.retryAfterMs / 1000)), "Cache-Control": "no-store" },
+    });
   }
 }
 
 /**
- * Internal fetch wrapper — adds auth headers, 60s cache revalidation,
- * and automatic 429 retry per the rate-limiting spec in docs/api/rate-limiting.md.
+ * Internal fetch wrapper — adds auth headers
+ * with shared admission per docs/api/rate-limiting.md. Retries belong to callers.
  */
 async function apiFetch<T>(path: string, token: string): Promise<T> {
   const url     = `${BASE}${path}`;
   const headers = { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" };
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    const res = await rateLimitedIdleMmoFetch(token, url, { headers, next: { revalidate: 60 } });
-
-    if (res.status === 429) {
-      if (attempt >= MAX_RETRIES) throw new Error(`IdleMMO API ${path} returned 429`);
-      const rst    = res.headers.get("x-ratelimit-reset");
-      const waitMs = rst
-        ? Math.max(1000, parseInt(rst, 10) * 1000 - Date.now() + 500)
-        : 5000;
-      await new Promise((r) => setTimeout(r, waitMs));
-      continue;
-    }
-
-    if (!res.ok) throw new Error(`IdleMMO API ${path} returned ${res.status}`);
-    return res.json() as Promise<T>;
+  const res = await rateLimitedIdleMmoFetch(token, url, { headers, next: { revalidate: 60 } });
+  if (res.status === 429) {
+    const retrySeconds = Number(res.headers.get("retry-after"));
+    throw new RateLimitError(Math.max(1000, Number.isFinite(retrySeconds) ? retrySeconds * 1000 : 1000));
   }
-
-  throw new Error(`IdleMMO API ${path} returned 429`);
+  if (!res.ok) throw new Error(`IdleMMO API ${path} returned ${res.status}`);
+  return res.json() as Promise<T>;
 }
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
@@ -315,25 +308,16 @@ async function guildApiFetch<T>(
 ): Promise<GuildApiResult<T>> {
   const path = `/v1/guild/${guildId}/${endpoint}`;
   const params = query ? `?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}` : "";
-  let res: Response;
-  for (let attempt = 0; ; attempt++) {
-    if (rateLimit && rateLimit.remaining !== null && rateLimit.remaining <= 0) {
-      await new Promise((resolve) => setTimeout(resolve,
-        Math.max(1000, rateLimit.resetAt * 1000 - Date.now() + 500)
-      ));
-    }
-    res = await fetch(`${BASE}${path}${params}`, {
-      headers: { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" },
-      ...(rateLimit ? { cache: "no-store" as const } : { next: { revalidate: 60 } }),
-    });
-    if (!rateLimit) break;
+  const res = await rateLimitedIdleMmoFetch(token, `${BASE}${path}${params}`, {
+    headers: { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" },
+    waitMs: rateLimit ? 65000 : 5000,
+    next: rateLimit ? undefined : { revalidate: 60 },
+  });
+  if (rateLimit) {
     const remaining = res.headers.get("x-ratelimit-remaining");
     const reset = res.headers.get("x-ratelimit-reset");
     if (remaining !== null && Number.isFinite(Number(remaining))) rateLimit.remaining = Number(remaining);
     if (reset !== null && Number.isFinite(Number(reset))) rateLimit.resetAt = Number(reset);
-    if (res.status !== 429 || attempt >= 10) break;
-    rateLimit.remaining = 0;
-    await res.body?.cancel();
   }
 
   const data = await res.json().catch(() => null) as unknown;
@@ -466,7 +450,7 @@ export async function searchItemsByTypePage(
 }> {
   const normalizedType = type.toUpperCase();
   const url = `${BASE}/v1/item/search?type=${encodeURIComponent(normalizedType)}&page=${page}`;
-  const res = await fetch(url, {
+  const res = await rateLimitedIdleMmoFetch(token, url, {
     headers: { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" },
     cache: "no-store",
   });
@@ -499,38 +483,20 @@ export async function searchItemsByTypePage(
  */
 export async function searchItemsByType(
   type: string,
-  token: string
+  token: string,
+  signal?: AbortSignal
 ): Promise<ItemSearchResult[]> {
   const all: ItemSearchResult[] = [];
   let page = 1;
   const normalizedType = type.toUpperCase();
   const headers = { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" };
 
-  let rlRemaining: number | null = null;
-  let rlResetAt = 0;
-
   while (true) {
     const url = `${BASE}/v1/item/search?type=${encodeURIComponent(normalizedType)}&page=${page}`;
 
-    // Wait if the API told us we're out of requests
-    if (rlRemaining !== null && rlRemaining <= 0) {
-      const waitMs = Math.max(1000, rlResetAt * 1000 - Date.now() + 500);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-
-    const res = await rateLimitedIdleMmoFetch(token, url, { headers, cache: "no-store" });
-
-    // Always read what the API reports
-    const rem = res.headers.get("x-ratelimit-remaining");
-    const rst = res.headers.get("x-ratelimit-reset");
-    if (rem !== null) rlRemaining = parseInt(rem, 10);
-    if (rst !== null) rlResetAt   = parseInt(rst, 10);
-
+    const res = await rateLimitedIdleMmoFetch(token, url, { headers, waitMs: 65000, signal });
     if (res.status === 429) {
-      rlRemaining = 0;
-      const waitMs = Math.max(1000, rlResetAt * 1000 - Date.now() + 500);
-      await new Promise((r) => setTimeout(r, waitMs));
-      continue; // retry same page
+      throw new RateLimitError(Math.max(1000, Number(res.headers.get("retry-after")) * 1000 || 1000));
     }
 
     if (!res.ok) throw new Error(`IdleMMO API /v1/item/search?type=${normalizedType} returned ${res.status}`);
@@ -632,6 +598,7 @@ export async function getDungeons(token: string): Promise<DungeonInfo[]> {
     next: { revalidate: 60 },
   });
 
+  if (res.status === 429) throw new RateLimitError(Math.max(1000, Number(res.headers.get("retry-after")) * 1000 || 1000));
   if (!res.ok) {
     throw new Error(`IdleMMO /v1/combat/dungeons/list returned HTTP ${res.status}`);
   }
