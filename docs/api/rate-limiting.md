@@ -4,7 +4,7 @@
 
 Every live IdleMMO request goes through `rateLimitedIdleMmoFetch` in `lib/idlemmo-rate-limit.ts`. It resolves the Cloudflare `IDLEMMO_REQUESTS` Durable Object using a SHA-256 key fingerprint. The object implemented in `lib/idlemmo-request-coordinator.ts` performs the actual upstream fetch. Browser tabs, accounts that share a token, Worker instances, API Inspector, manual syncs, and cron jobs therefore consume the same quota and FIFO admission queue. Different keys use independent objects.
 
-The raw token travels only in the internal request Authorization header and upstream request. It is not stored in object storage or returned by the status endpoint. The object accepts only GET requests to `https://api.idle-mmo.com/v1/` and refuses redirects. If the binding is unavailable, requests fail closed; there is no process-local fallback.
+The raw token travels only in the internal request Authorization header and upstream request. It is not stored in object storage or returned by the status endpoint. The object accepts only GET requests to `https://api.idle-mmo.com/v1/` and refuses redirects using `redirect: "manual"` plus an explicit redirect-status check. `redirect: "error"` is unsupported by the deployed compatibility settings and must not be used. If the binding is unavailable, requests fail closed; there is no process-local fallback.
 
 ## Quota and admission
 
@@ -14,7 +14,7 @@ The raw token travels only in the internal request Authorization header and upst
 - Quota snapshots and cooldown are persisted in the object's SQLite-backed storage. Pending requests are ephemeral; clients can retry after a restart. No D1 table is used for quota enforcement.
 - Each object admits at most 20 active/waiting calls. This is queue capacity, **not an upstream quota**.
 - Normal admission waits at most 5s. Batch callers can request up to 65s. A request that cannot fit returns 429 with an explanation and `Retry-After`, rather than holding a Worker request through many retries.
-- The upstream fetch and body have a 15s deadline. A lost response produces 504 and a brief shared pause because upstream may already have consumed quota.
+- The upstream fetch and body have a 15s deadline. An aborted upstream deadline produces 504; caller cancellation produces 499. Other transport/runtime exceptions produce 502 and a redacted diagnostic. Exceptions do not invent a quota exhaustion or a five-second cooldown; quota state comes from real response headers/429.
 - Opt-in 60s client reads are cached and concurrent identical reads are deduplicated inside the same key owner. The cache holds at most 50 payloads of at most 256KiB each; sync/probe calls bypass it. Cache hits report current quota headers.
 - The object does not automatically retry upstream responses. No route-local quota counters or nested retry loops are permitted.
 
@@ -34,6 +34,8 @@ Cron catalog paging also uses shared admission, a four-minute deadline, and stop
 
 `worker.ts` exports `IdleMmoRequestCoordinator`. `wrangler.jsonc` binds `IDLEMMO_REQUESTS` and declares the append-only Durable Object migration `v1-idlemmo-requests` with `new_sqlite_classes`. Wrangler applies it with the Worker deployment; no D1 migration or separate manually created namespace is needed. Use `npm run preview` for a local Worker with the binding. Existing `next dev` setups must supply the Durable Object binding; missing bindings intentionally prevent upstream calls.
 
-Tests under `tests/unit/idlemmo/` cover concurrent admission, independent keys, persistence across restart, reset timing, bounded waits/retries, cancellation, key changes, and fail-closed transport. Run `npm test`, `npx tsc --noEmit`, `npm run lint`, `npx opennextjs-cloudflare build`, and `npx wrangler deploy --dry-run` before deployment.
+Tests under `tests/unit/idlemmo/` cover concurrent admission, independent keys, persistence across restart, reset timing, bounded waits/retries, cancellation, key changes, and fail-closed transport. `npm run test:runtime` starts the actual workerd binary with the deployed compatibility date and enters the real manual catalog-sync route over HTTP. Its API client and SQLite-backed Durable Object are real; authentication, persistence services, and the upstream API are isolated fixtures. It requires a returned catalog row, a saved row and success log, serialized same-key calls, no redirect following, and shared quota enforcement. `--baseline` reintroduces the unsupported redirect mode and must fail at the first sync. CI runs both unit and runtime tests before building.
+
+Run `npm test`, `npm run test:runtime`, `npx tsc --noEmit`, `npm run lint`, `npx opennextjs-cloudflare build`, and `npx wrangler deploy --dry-run` before deployment. Page-load smoke tests alone do not verify a sync. Verify a bounded catalog request against the live API and D1 using an isolated preview before claiming the workflow works.
 
 Calls made by other applications using the same API key cannot be serialized by this app. Their effects are picked up from the next IdleMMO response headers or 429 and applied to every caller here.

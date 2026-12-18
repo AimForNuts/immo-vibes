@@ -129,8 +129,14 @@ export class IdleMmoRequestCoordinator {
       try {
         const response = await fetch(upstream.toString(), {
           headers: { Authorization: request.headers.get("authorization")!, "User-Agent": "ImmoWebSuite/1.0" },
-          cache: "no-store", redirect: "error", signal,
+          cache: "no-store", redirect: "manual", signal,
         });
+        // The deployed compatibility date does not support redirect: "error".
+        // Inspect redirects explicitly without ever following them with the API key.
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          await response.body?.cancel();
+          return Response.json({ error: "IdleMMO returned an unexpected redirect. Request stopped.", code: "UPSTREAM_REDIRECT" }, { status: 502 });
+        }
         const remaining = integerHeader(response.headers, "x-ratelimit-remaining");
         const resetAt = integerHeader(response.headers, "x-ratelimit-reset");
         const retry = response.headers.get("retry-after");
@@ -159,12 +165,17 @@ export class IdleMmoRequestCoordinator {
           this.cache.set(upstream.toString(), { expiresAt: Date.now() + cacheSeconds * 1000, body: body.slice(0), headers: new Headers(response.headers) });
         }
         return new Response([204, 205, 304].includes(response.status) ? null : body, { status: response.status, headers });
-      } catch {
-        // The upstream may have consumed quota even when its response was lost.
-        this.status.blockedUntil = Math.max(this.status.blockedUntil, Date.now() + 5000);
-        this.status.updatedAt = Date.now();
-        await this.ctx.storage.put("quota", this.status);
-        return Response.json({ error: "IdleMMO request cancelled or timed out. API key paused briefly before retrying." }, { status: 504 });
+      } catch (error) {
+        const apiKey = request.headers.get("authorization")!.slice(7);
+        const message = error instanceof Error ? error.message : "Unknown request failure";
+        console.error("[idlemmo-coordinator] upstream request failed", {
+          name: error instanceof Error ? error.name : "UnknownError",
+          message: (apiKey ? message.replaceAll(apiKey, "[redacted]") : message).slice(0, 500),
+        });
+        // Only a real timeout is a 504. Transport/runtime failures do not imply exhausted quota.
+        if (request.signal.aborted) return Response.json({ error: "IdleMMO request cancelled.", code: "REQUEST_CANCELLED" }, { status: 499 });
+        if (signal.aborted) return Response.json({ error: "IdleMMO request timed out.", code: "UPSTREAM_TIMEOUT" }, { status: 504 });
+        return Response.json({ error: "IdleMMO request failed before a response was received.", code: "UPSTREAM_REQUEST_FAILED" }, { status: 502 });
       } finally {
         this.active = false;
       }
