@@ -25,6 +25,8 @@ The dashboard polls this route every three seconds after the preceding poll comp
 
 ## Proxy quota errors
 
+Coordinator redirects and runtime/transport exceptions return 502, deadline aborts return 504, and caller cancellations return 499. Only real rate-limit headers or 429 responses set quota cooldown. Redacted failure details are logged server-side. The coordinator uses manual redirect inspection because the deployed Worker compatibility settings reject `redirect: "error"` before sending a request.
+
 Character information/effects/raw, pet synchronization, and dungeon proxy routes preserve `RateLimitError` as HTTP 429 with `{ error, retryAfterMs }`, `Retry-After`, and `Cache-Control: no-store`. Guild/item/raw proxies continue forwarding rate-limit headers. Successful cached app data does not require upstream admission.
 
 `GET /api/market/price/[id]` live fallback and `GET /api/idlemmo/auth-check` also preserve upstream/coordinator 429 responses and headers. They no longer disguise a quota deferral as a successful empty value. Auth-check reports an unknown quota (`null`) when no token is configured.

@@ -2,6 +2,8 @@
 
 ## Shared IdleMMO admission
 
+Live IdleMMO calls use `redirect: "manual"` and reject redirect status codes explicitly. The deployed `2026-08-16` compatibility settings do not support `redirect: "error"`; that option throws before upstream contact. The runtime catalog-sync regression test (`npm run test:runtime`) must pass in CI. It runs the route/client/coordinator in workerd with isolated auth, persistence, and upstream fixtures. Page-load smoke tests cannot replace sync-workflow verification. Before releasing request-transport changes, verify a bounded catalog request against live IdleMMO and D1 in a preview, with credentials kept out of logs and source.
+
 The Playwright smoke-test CI job pins `ubuntu-24.04`, which the locked Playwright 1.58.2 browser installer supports. Do not switch that job to `ubuntu-latest` without verifying support in the installed Playwright version; Ubuntu 26.04 fails during browser installation before any tests run.
 
 `IDLEMMO_REQUESTS` binds the SQLite-backed `IdleMmoRequestCoordinator` exported by `worker.ts`. `wrangler.jsonc` includes the append-only Durable Object migration `v1-idlemmo-requests`. The normal Wrangler deploy applies this migration and creates the namespace; no D1 migration or manual namespace creation is required. Do not remove/rename this binding or deployed migration tag. No new secrets are needed.

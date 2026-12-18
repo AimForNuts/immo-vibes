@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IdleMmoRequestCoordinator } from "@/lib/idlemmo-request-coordinator";
 
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 async function coordinator(saved = new Map<string, unknown>()) {
   let ready!: Promise<unknown>;
@@ -25,6 +25,51 @@ function request(path = "/v1/auth/check") {
 }
 
 describe("shared API key request coordinator", () => {
+  it("uses the redirect mode supported by the deployed Worker compatibility date", async () => {
+    const instance = await coordinator();
+    const upstream = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", upstream);
+    expect((await instance.fetch(request())).status).toBe(200);
+    expect(upstream).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ redirect: "manual" }));
+  });
+
+  it("rejects redirects without following their destinations or consuming a fake quota pause", async () => {
+    const instance = await coordinator();
+    const upstream = vi.fn().mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: "https://unexpected.test/" } }))
+      .mockResolvedValueOnce(Response.json({}));
+    vi.stubGlobal("fetch", upstream);
+    const result = await instance.fetch(request());
+    expect(result.status).toBe(502);
+    expect(await result.json()).toMatchObject({ code: "UPSTREAM_REDIRECT" });
+    expect((await instance.fetch(request())).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports runtime errors as 502 and redacts keys in diagnostics without inventing a quota limit", async () => {
+    const instance = await coordinator();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const upstream = vi.fn().mockRejectedValueOnce(new TypeError("Invalid redirect value for test-key"))
+      .mockResolvedValueOnce(Response.json({}));
+    vi.stubGlobal("fetch", upstream);
+    const result = await instance.fetch(request());
+    expect(result.status).toBe(502);
+    expect(await result.json()).toMatchObject({ code: "UPSTREAM_REQUEST_FAILED" });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("test-key");
+    expect((await instance.fetch(request())).status).toBe(200);
+    const status = await instance.fetch(new Request("https://coordinator/status"));
+    expect(await status.json()).toMatchObject({ blockedUntil: 0 });
+  });
+
+  it("uses 504 only when the upstream deadline actually aborts", async () => {
+    const instance = await coordinator();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new DOMException("Timeout", "TimeoutError")));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("Timeout", "TimeoutError")));
+    const result = await instance.fetch(request());
+    expect(result.status).toBe(504);
+    expect(await result.json()).toMatchObject({ code: "UPSTREAM_TIMEOUT" });
+  });
+
   it("serializes callers and rechecks quota after the preceding request", async () => {
     const instance = await coordinator();
     let finish!: (response: Response) => void;

@@ -155,6 +155,8 @@ Start with these docs when planning or iterating:
 
 ## Recent Changes
 
+- **Sync regression repair**: Use Worker-compatible manual redirect handling; runtime exceptions no longer become misleading 504s and fabricated quota pauses. CI now runs unit tests and a native Worker catalog-sync workflow test before building.
+
 - **CI smoke tests**: Pin the browser-test runner to Ubuntu 24.04, supported by Playwright 1.58.2, so browser installation succeeds after the `ubuntu-latest` image change.
 
 ### Shared API-key requests
