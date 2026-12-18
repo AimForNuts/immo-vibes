@@ -5,6 +5,7 @@ import { IDLEMMO_ITEM_TYPES } from "@/lib/idlemmo";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { countItemsByType, getItemIdsByType, updateItemInspectFields } from "@/lib/services/items.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
+import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
 
 export const maxDuration = 300;
 
@@ -24,7 +25,7 @@ const PAGE_SIZE_MAX     = 100;
  *
  * Rate-limit aware: reads X-RateLimit-Remaining and X-RateLimit-Reset from
  * every response and waits exactly as long as the API instructs.
- * Retries automatically on 429 (up to MAX_RETRIES). Never loops infinitely.
+ * Uses shared per-key admission; defers the batch when its wait budget is exhausted.
  *
  * Response: { synced, skipped, total, page, totalPages }
  */
@@ -78,34 +79,12 @@ export async function POST(request: NextRequest) {
 
   const rows = await getItemIdsByType(type, page, pageSize);
 
-  const reqHeaders = { Authorization: `Bearer ${token}`, "User-Agent": "ImmoWebSuite/1.0" };
   let synced  = 0;
   let skipped = 0;
 
-  const rl = { remaining: null as number | null, resetAt: 0 };
-  const MAX_RETRIES = 10;
-
-  async function rateLimitedFetch(url: string): Promise<Response> {
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      if (rl.remaining !== null && rl.remaining <= 0) {
-        const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-        await new Promise((r) => setTimeout(r, waitMs));
-      }
-
-      const res = await fetch(url, { headers: reqHeaders, cache: "no-store" });
-      const rem = res.headers.get("x-ratelimit-remaining");
-      const rst = res.headers.get("x-ratelimit-reset");
-      if (rem !== null) rl.remaining = parseInt(rem, 10);
-      if (rst !== null) rl.resetAt   = parseInt(rst, 10);
-
-      if (res.status !== 429) return res;
-
-      rl.remaining = 0;
-      const waitMs = Math.max(1000, rl.resetAt * 1000 - Date.now() + 500);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-    throw new Error(`Max retries (${MAX_RETRIES}) exceeded — API returning persistent 429`);
-  }
+  const rateLimitedFetch = createIdleMmoSyncFetcher({
+    token, signal: request.signal, job: "inspect", source: "admin", userId: session.user.id,
+  });
 
   const now = new Date();
 
@@ -142,7 +121,8 @@ export async function POST(request: NextRequest) {
       });
 
       synced++;
-    } catch {
+    } catch (error) {
+      if (error instanceof IdleMmoSyncDeferred) return error.response;
       skipped++;
     }
   }

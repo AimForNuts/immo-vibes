@@ -9,7 +9,7 @@ const BASE = "https://api.idle-mmo.com";
  * GET /api/idlemmo/auth-check
  *
  * Proxies GET /v1/auth/check to return the user's API key rate limit.
- * Used by the client-side IdleMmoQueue to enforce the correct rate limit.
+ * Shared activity is read separately through /api/idlemmo/status without spending quota.
  *
  * Response: { rate_limit: number, expires_at: string | null }
  */
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const token = session.user.idlemmoToken;
-  if (!token) return NextResponse.json({ rate_limit: 20, expires_at: null });
+  if (!token) return NextResponse.json({ rate_limit: null, expires_at: null });
 
   try {
     const res = await rateLimitedIdleMmoFetch(token, `${BASE}/v1/auth/check`, {
@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
       cache: "no-store",
     });
 
+    if (res.status === 429) return res;
     if (!res.ok) {
       const response = NextResponse.json({ rate_limit: null, expires_at: null });
       forwardIdleMmoRateLimitHeaders(res, response);

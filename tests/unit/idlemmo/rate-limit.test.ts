@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { RateLimitError, searchItemsByTypePage } from "@/lib/idlemmo";
 
+vi.mock("@/lib/idlemmo-rate-limit", () => ({
+  rateLimitedIdleMmoFetch: (_token: string, url: string, init: RequestInit) => fetch(url, init),
+}));
+
 afterEach(() => vi.unstubAllGlobals());
 
 // ─── RateLimitError ───────────────────────────────────────────────────────────

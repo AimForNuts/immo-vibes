@@ -77,6 +77,7 @@ export async function GET(
       }
     );
 
+    if (res.status === 429) return res;
     if (!res.ok) {
       const response = NextResponse.json({ price: null, sold_at: null, quantity: null });
       forwardIdleMmoRateLimitHeaders(res, response);

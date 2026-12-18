@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/idlemmo-rate-limit", () => ({
+  rateLimitedIdleMmoFetch: (_token: string, url: string, init: RequestInit) => fetch(url, init),
+  forwardIdleMmoRateLimitHeaders: vi.fn(),
+}));
+
 type PriceRow = {
   price: number;
   soldAt: Date;
@@ -163,5 +168,16 @@ describe("market price route fallback and cache behavior", () => {
       quantity: null,
     });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("exposes shared quota deferral instead of disguising it as a missing market price", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Shared quota reached" }, {
+      status: 429, headers: { "Retry-After": "60" },
+    })));
+    const { GET, insertMarketPriceHistory } = await loadRoute({});
+    const response = await GET(makeRequest("2") as never, { params: Promise.resolve({ id: "item-1" }) });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(insertMarketPriceHistory).not.toHaveBeenCalled();
   });
 });

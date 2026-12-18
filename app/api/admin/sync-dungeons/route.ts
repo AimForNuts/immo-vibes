@@ -1,7 +1,7 @@
 import type { NextRequest} from "next/server";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { getDungeons } from "@/lib/idlemmo";
+import { RateLimitError, getDungeons } from "@/lib/idlemmo";
 import { upsertSyncedDungeons } from "@/lib/services/admin/dungeons.service";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
       details: { error: msg },
       userId: session.user.id,
     });
+    if (e instanceof RateLimitError) return e.toResponse();
     return NextResponse.json({ error: msg }, { status: 502 });
   }
 

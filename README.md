@@ -155,6 +155,14 @@ Start with these docs when planning or iterating:
 
 ## Recent Changes
 
+- **CI smoke tests**: Pin the browser-test runner to Ubuntu 24.04, supported by Playwright 1.58.2, so browser installation succeeds after the `ubuntu-latest` image change.
+
+### Shared API-key requests
+
+- Every live IdleMMO request now uses one durable coordinator per key across tabs, Workers, API Inspector, and sync jobs. Quota/cooldown persists across restarts.
+- The dashboard shows shared work, cooldown countdown, queue status, and a Cancel this tab control. Browser retries and batch waits have explicit limits. Deferred syncs keep completed rows and report a visible pause.
+- Deployment requires the `IDLEMMO_REQUESTS` binding and Durable Object migration in `wrangler.jsonc`; both are applied by the normal Worker deployment. Use `npm run preview` locally. See `docs/api/rate-limiting.md`.
+
 ### 2026-10-08 - Faster Guild navigation
 
 Guild renders without waiting for its full activity history. Member rows and history load progressively through the shared API queue; session snapshots retain progress across navigation, and incomplete counts are labeled until loading finishes.

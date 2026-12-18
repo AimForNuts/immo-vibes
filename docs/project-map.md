@@ -26,6 +26,8 @@ Dedicated project specs and improvement backlog for planning future work.
 **Use when**: planning feature iterations, onboarding to the product surface, choosing next improvements, or checking which docs need to be expanded.
 
 ### Deployment & Cron
+
+**IdleMMO request ownership**: all live calls use `IDLEMMO_REQUESTS`, a SQLite-backed Durable Object exported from `worker.ts`, keyed by API-key fingerprint. Quota/cooldown survives Worker contexts and object restarts. See `docs/api/rate-limiting.md` and `docs/api/internal/idlemmo-requests.md`.
 Runtime deployment uses Cloudflare Workers/OpenNext. Runtime data is Cloudflare D1-backed, and R2 stores source/object snapshots with prefix-scoped lifecycle cleanup.
 
 | Layer | Files |
@@ -100,6 +102,7 @@ Weekly cron that refreshes the item catalog from the IdleMMO API.
 | Layer | Files |
 |---|---|
 | Cron route | `app/api/cron/sync-items/route.ts` |
+| Catalog workflow | `lib/services/item-catalog-sync.service.ts` (bounded cron run and saved type cursor for retry/resume) |
 | Admin route | `app/api/admin/sync-items/route.ts` |
 | IdleMMO client | `lib/idlemmo.ts` → `searchItemsByType()` |
 
@@ -253,7 +256,7 @@ Fixed YOU guild selector with one-line collapsible member rows, per-player activ
 | Dashboard shortcut | `components/dashboard-grid.tsx` |
 | IdleMMO client | `lib/idlemmo.ts` -> `getGuildActivity()`, `getGuildMembers()` |
 | Activity grouping | `lib/domain/guild-activity.ts` -> `attachActivityToMembers()` |
-| Full activity collection | `lib/services/guild-activity.service.ts` -> `getAllGuildActivity()` follows pagination sequentially with shared rate-limit state and deduplicates entry IDs |
+| Full activity collection | `lib/services/guild-activity.service.ts` -> `getAllGuildActivity()` follows pagination sequentially through durable per-key admission and deduplicates entry IDs |
 | Cost parsing | `lib/domain/guild-challenge-cost.ts` |
 | Cost pricing service | `lib/services/guild-challenge-cost.service.ts` |
 
@@ -414,8 +417,13 @@ Email/password auth via better-auth.
 | `lib/services/sync-r2-snapshots.service.ts` | Sync source snapshot archival to R2 |
 | `lib/services/admin/api-inspector-r2-snapshots.service.ts` | API Inspector raw response snapshot archival to R2 |
 | `lib/idlemmo.ts` | IdleMMO API client — all external API functions and interfaces |
-| `lib/idlemmo-rate-limit.ts` | Server-side per-API-key IdleMMO rate-limit coordinator and header forwarding helpers |
-| `lib/idlemmo-queue.ts` | Session-level browser FIFO coordinator for client IdleMMO proxy calls, keyed by active API key |
+| `lib/idlemmo-rate-limit.ts` | Server transport to the per-key Durable Object; authenticated snapshot lookup and header forwarding |
+| `lib/idlemmo-request-coordinator.ts` | Durable Object: shared FIFO admission, persisted quota/cooldown, bounded upstream fetches, shared status |
+| `lib/services/idlemmo-sync.service.ts` | Bounded sync admission, structured deferral, and sync log/state reporting |
+| `lib/hooks/use-idlemmo-status.ts` | Client subscription, key configuration, and authenticated shared status polling |
+| `lib/idlemmo-queue.ts` | Browser FIFO ordering, bounded 429 waiting, duplicate suppression, cancellation, and shared status subscription |
+| `components/idlemmo-rate-limit-indicator.tsx` | Dashboard shared API status, reset countdown, and Cancel this tab control |
+| `app/api/idlemmo/status/route.ts` | Authenticated key-scoped shared status without upstream quota use |
 | `lib/game-constants.ts` | `QUALITY_COLORS`, `SLOT_LABELS`, `CHAR_STAT_MAP`, `STATUS_DOT_COLOR` |
 | `lib/market-config.ts` | Market tab definitions (id, label, item types list) |
 | `lib/auth.ts` | better-auth server instance |

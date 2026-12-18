@@ -1,7 +1,7 @@
 import type { NextRequest} from "next/server";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { getDungeons } from "@/lib/idlemmo";
+import { RateLimitError, getDungeons } from "@/lib/idlemmo";
 import { forwardIdleMmoRateLimitSnapshot, getIdleMmoRateLimitSnapshot } from "@/lib/idlemmo-rate-limit";
 
 export async function GET(request: NextRequest) {
@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
     forwardIdleMmoRateLimitSnapshot(await getIdleMmoRateLimitSnapshot(token), response);
     return response;
   } catch (e) {
+    if (e instanceof RateLimitError) return e.toResponse();
     const msg = e instanceof Error ? e.message : "Unknown error";
     return NextResponse.json({ error: msg }, { status: 500 });
   }

@@ -91,7 +91,8 @@ jobs:
 
   smoke:
     name: Playwright smoke tests
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 supports Ubuntu 24.04; ubuntu-latest can select unsupported 26.04.
+    runs-on: ubuntu-24.04
     needs: [build, migrate, deploy]
     # On master push: run after deploy succeeds.
     # On PRs: migrate and deploy are skipped, so run after build succeeds.

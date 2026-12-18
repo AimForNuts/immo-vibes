@@ -1,5 +1,18 @@
 # Cloudflare Migration Runbook
 
+## Shared IdleMMO admission
+
+The Playwright smoke-test CI job pins `ubuntu-24.04`, which the locked Playwright 1.58.2 browser installer supports. Do not switch that job to `ubuntu-latest` without verifying support in the installed Playwright version; Ubuntu 26.04 fails during browser installation before any tests run.
+
+`IDLEMMO_REQUESTS` binds the SQLite-backed `IdleMmoRequestCoordinator` exported by `worker.ts`. `wrangler.jsonc` includes the append-only Durable Object migration `v1-idlemmo-requests`. The normal Wrangler deploy applies this migration and creates the namespace; no D1 migration or manual namespace creation is required. Do not remove/rename this binding or deployed migration tag. No new secrets are needed.
+
+All live API calls are routed to an object named by a SHA-256 API-key fingerprint. Quota/cooldown is persisted in object storage; raw tokens are never stored there. A missing binding fails requests instead of bypassing shared admission. The bounded in-memory payload cache preserves opt-in 60s reads without reusing stale quota headers; batch requests always fetch fresh data. Pending queues and payload caches are ephemeral.
+
+Run `npm run preview` for a local Worker with this binding. Plain `next dev` requires a matching binding setup and intentionally cannot fall back to uncoordinated API requests. Verify with `npx opennextjs-cloudflare build` and `npx wrangler deploy --dry-run`; the dry run must list `IDLEMMO_REQUESTS (IdleMmoRequestCoordinator)`.
+
+After deployment, sign in and open two tabs with the same API key. Both indicators should show the same shared cooldown/activity, and `/api/idlemmo/status` should return private, uncached status. Run a manual sync alongside a page request to verify shared admission. A different key should remain independent. Cancellation in one tab must leave other tabs and syncs intact. See `docs/api/rate-limiting.md` and `docs/api/internal/idlemmo-requests.md` for limits and deferral behavior.
+
+
 This document is the source of truth for Cloudflare resources created for ImmoWeb Suite. Keep it current whenever a Worker, route, trigger, secret, D1 database, R2 bucket, custom domain, or Cloudflare setting is added, changed, or removed.
 
 ## Migration Goal

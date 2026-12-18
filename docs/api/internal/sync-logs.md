@@ -69,3 +69,8 @@ Manual admin sync routes and scheduled cron sync routes write lifecycle events:
 Cron-generated events include `details.source = "cron"`. Manual admin events include the admin `userId`.
 
 The logging helper catches insert failures and logs them server-side so a logging outage does not block the sync job itself.
+
+
+## Shared API key deferrals
+
+A sync paused by shared admission records `status: "progress"`, a readable pause message, and details containing `deferred: true`, `retryAfterMs`, and `source`. Partial writes remain saved. A deferral stops that batch immediately and returns 429; cron state becomes failed rather than done. See `idlemmo-requests.md`. This event distinguishes quota waiting/deadlines from an ordinary item without data.
