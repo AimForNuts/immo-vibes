@@ -2,6 +2,8 @@
 
 ## Shared IdleMMO admission
 
+The Playwright smoke-test CI job pins `ubuntu-24.04`, which the locked Playwright 1.58.2 browser installer supports. Do not switch that job to `ubuntu-latest` without verifying support in the installed Playwright version; Ubuntu 26.04 fails during browser installation before any tests run.
+
 `IDLEMMO_REQUESTS` binds the SQLite-backed `IdleMmoRequestCoordinator` exported by `worker.ts`. `wrangler.jsonc` includes the append-only Durable Object migration `v1-idlemmo-requests`. The normal Wrangler deploy applies this migration and creates the namespace; no D1 migration or manual namespace creation is required. Do not remove/rename this binding or deployed migration tag. No new secrets are needed.
 
 All live API calls are routed to an object named by a SHA-256 API-key fingerprint. Quota/cooldown is persisted in object storage; raw tokens are never stored there. A missing binding fails requests instead of bypassing shared admission. The bounded in-memory payload cache preserves opt-in 60s reads without reusing stale quota headers; batch requests always fetch fresh data. Pending queues and payload caches are ephemeral.

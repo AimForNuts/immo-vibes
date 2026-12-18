@@ -155,6 +155,8 @@ Start with these docs when planning or iterating:
 
 ## Recent Changes
 
+- **CI smoke tests**: Pin the browser-test runner to Ubuntu 24.04, supported by Playwright 1.58.2, so browser installation succeeds after the `ubuntu-latest` image change.
+
 ### Shared API-key requests
 
 - Every live IdleMMO request now uses one durable coordinator per key across tabs, Workers, API Inspector, and sync jobs. Quota/cooldown persists across restarts.
