@@ -93,6 +93,7 @@ this file records delivery status rather than duplicating it.
 | Cron counters can accompany `done`/HTTP 200 after failures | Operational semantics cannot be changed silently | Documented and characterized; define intended outcomes before any correction. |
 | `next dev` warns that internal Durable Objects are unavailable through its local proxy | Local D1 works, but this is not a live DO admission test | Keep fail-closed behavior. Native workerd tests cover the real coordinator; use Worker preview for that path. |
 | Existing OpenNext/Next middleware and logo aspect-ratio warnings | Non-blocking diagnostics during local runs | No visual/runtime changes approved; retain as observations. |
+| Deep nested Windows worktrees | Wrangler local D1/WAL paths can exceed legacy path limits before browser startup | Use a short disposable checkout as documented in `docs/testing.md`, or Ubuntu CI. This is a test-environment constraint; do not change application or database path semantics. |
 | CI behavior on GitHub-hosted runners | Local Windows execution cannot prove GitHub Actions deployment behavior | Verify required PR checks after publication. Production deploy/smoke remains gated to master and is not run by this task. |
 
 ## Delivery state

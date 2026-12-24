@@ -30,7 +30,9 @@ IdleMMO, production D1/R2 or production credentials.
 ## Isolated local integration and functional tests
 
 Run these commands only in a disposable checkout or worktree without `.env`,
-`.env.local` or `.dev.vars`:
+`.env.local` or `.dev.vars`. On Windows, use a short checkout path: deeply nested
+worktrees can make Wrangler's local D1 database/WAL paths exceed legacy path
+limits before the server starts. Ubuntu CI is not subject to that Windows limit.
 
 ```bash
 npm ci
