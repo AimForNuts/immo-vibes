@@ -63,4 +63,4 @@ See [combat-stats.md](./combat-stats.md) for examples.
 
 - `searchItemsByType(type, token)` — paginates automatically, normalizes type to uppercase
 - `inspectItem(hashedId, token)` — returns full stats + tier_modifiers + max_tier
-- Rate limit: ~20 req/min; use ≥ 1500ms delay between bulk calls in tests
+- Use [shared per-key admission](../api/rate-limiting.md): quota comes from upstream headers, not a fixed allowance or sleep interval. Use fixtures in regression tests.

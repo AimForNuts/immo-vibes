@@ -30,26 +30,29 @@ test.describe("unauthenticated redirects", () => {
 // ---------------------------------------------------------------------------
 
 const KEY_PAGES = [
-  { path: "/dashboard", label: "Dashboard home" },
-  { path: "/dashboard/market", label: "Market" },
-  { path: "/dashboard/characters", label: "Characters" },
-  { path: "/dashboard/gear", label: "Gear Calculator" },
-  { path: "/dashboard/dungeons", label: "Dungeons" },
-  { path: "/dashboard/investments", label: "Investments" },
-  { path: "/dashboard/settings", label: "Settings" },
+  { path: "/dashboard", label: "Dashboard home", heading: "Overview" },
+  { path: "/dashboard/market", label: "Market", heading: "Market" },
+  { path: "/dashboard/characters", label: "Characters", heading: "Characters" },
+  { path: "/dashboard/gear", label: "Gear Calculator", heading: "Gear Comparison" },
+  { path: "/dashboard/dungeons", label: "Dungeons", heading: "Dungeon Planner" },
+  { path: "/dashboard/investments", label: "Investments", heading: "Investments" },
+  { path: "/dashboard/settings", label: "Settings", heading: "Settings" },
 ] as const;
 
 test.describe("authenticated page loads", () => {
-  for (const { path, label } of KEY_PAGES) {
+  for (const { path, label, heading } of KEY_PAGES) {
     test(`${label} (${path}) loads without error`, async ({ page }) => {
       const response = await page.goto(path);
 
       // Null response means navigation failed outright — treat as an error.
       if (!response) throw new Error(`Navigation to ${path} returned no response`);
-      expect(response.status()).toBeLessThan(500);
+      expect(response.status()).toBe(200);
+      expect(new URL(page.url()).pathname).toBe(path);
 
       await expect(page).not.toHaveURL(/\/login/);
-      await expect(page.locator("main")).toBeVisible({ timeout: 15_000 });
+      const main = page.locator("main");
+      await expect(main).toBeVisible({ timeout: 15_000 });
+      await expect(main.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     });
   }
 });

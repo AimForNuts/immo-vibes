@@ -10,7 +10,7 @@ The Playwright smoke-test CI job pins `ubuntu-24.04`, which the locked Playwrigh
 
 All live API calls are routed to an object named by a SHA-256 API-key fingerprint. Quota/cooldown is persisted in object storage; raw tokens are never stored there. A missing binding fails requests instead of bypassing shared admission. The bounded in-memory payload cache preserves opt-in 60s reads without reusing stale quota headers; batch requests always fetch fresh data. Pending queues and payload caches are ephemeral.
 
-Run `npm run preview` for a local Worker with this binding. Plain `next dev` requires a matching binding setup and intentionally cannot fall back to uncoordinated API requests. Verify with `npx opennextjs-cloudflare build` and `npx wrangler deploy --dry-run`; the dry run must list `IDLEMMO_REQUESTS (IdleMmoRequestCoordinator)`.
+Run `npm run preview` for a local Worker with this binding. `next dev` initializes a local-only proxy; Wrangler warns that internal Durable Objects are unavailable through it. Missing admission must never fall back to uncoordinated requests. Verify with `npx opennextjs-cloudflare build` and `npx wrangler deploy --dry-run`; the dry run must list `IDLEMMO_REQUESTS (IdleMmoRequestCoordinator)`.
 
 After deployment, sign in and open two tabs with the same API key. Both indicators should show the same shared cooldown/activity, and `/api/idlemmo/status` should return private, uncached status. Run a manual sync alongside a page request to verify shared admission. A different key should remain independent. Cancellation in one tab must leave other tabs and syncs intact. See `docs/api/rate-limiting.md` and `docs/api/internal/idlemmo-requests.md` for limits and deferral behavior.
 
@@ -112,7 +112,7 @@ Normal HTTP requests:
 3. Next.js routes, pages, middleware/proxy behavior, auth, and API handlers run through OpenNext.
 4. better-auth and migrated app data read/write through D1 binding `IMMO_SYNC_DB`.
 5. Services access D1 through the `IMMO_SYNC_DB` binding.
-6. Future source/object storage can access R2 through the `IMMO_SOURCES_BUCKET` binding.
+6. Sync and Inspector snapshots use R2 through `IMMO_SOURCES_BUCKET`.
 
 Scheduled cron requests:
 
@@ -153,7 +153,7 @@ npx wrangler secret put BETTER_AUTH_SECRET
 ## Local Commands
 
 ```bash
-npm install
+npm ci
 npm run lint
 npx tsc --noEmit
 npm run build
@@ -181,7 +181,7 @@ npm run deploy
 
 ## GitHub Actions CD
 
-`.github/workflows/ci.yml` deploys to Cloudflare Workers on pushes to `master` after type check, build, and Cloudflare D1 migrations pass. Pull requests run CI and smoke tests but do not deploy production or apply migrations.
+`.github/workflows/ci.yml` deploys on pushes to `master` after quality checks, build and remote D1 migrations. Only a successful deployment triggers production smoke. PRs run [checkout regression](../testing.md) with local migrations, no production login and no deployment.
 
 The workflow uses Node.js 22 because current Wrangler releases require Node.js 22 or newer.
 

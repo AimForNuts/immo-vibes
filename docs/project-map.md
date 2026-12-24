@@ -22,6 +22,9 @@ Dedicated project specs and improvement backlog for planning future work.
 |---|---|
 | Product/architecture specs | `docs/iteration/project-specs.md` |
 | Improvement backlog | `docs/iteration/improvements.md` |
+| Progress, evidence and blockers | `docs/iteration/engineering-baseline.md` |
+| Architecture decisions | `docs/adr/README.md` |
+| Functional strategy and coverage map | `docs/testing.md` |
 
 **Use when**: planning feature iterations, onboarding to the product surface, choosing next improvements, or checking which docs need to be expanded.
 
@@ -73,7 +76,7 @@ The item browse/search page with detail panel and recipe cost calculator.
 
 **Tier pricing notes**:
 - D1 `market_price_history` stores prices per tier (1-based). The price route reads from this table first.
-- Tier 1 fallback: `items.last_sold_price` (populated by sync-prices, always up to date).
+- Tier 1 fallback: `items.last_sold_price` (last synchronized value, not guaranteed fresh).
 - Tier > 1 cache miss: the price route fetches live from IdleMMO API using the session user's token and persists the result.
 - The sync-prices jobs (cron + admin) now fetch all tiers for items where `max_tier > 1` is known.
 
@@ -470,22 +473,29 @@ Email/password auth via better-auth.
 
 ---
 
-## E2E Smoke Tests
+## Regression and E2E Smoke Tests
 
-Playwright tests that verify key pages load without a 500 error against the production deployment. CI should set `BASE_URL` to `https://immo-web-suite.void-presence.workers.dev`.
+PRs run `npm run test:regression` on the checked-out application. Only post-deploy
+smoke sets the production `BASE_URL`. See [testing](testing.md) for safety boundaries.
 
 | File | Purpose |
 |---|---|
 | `playwright.config.ts` | Playwright configuration — base URL, projects, storageState path |
-| `e2e/auth.setup.ts` | One-time login fixture — saves session to `playwright/.auth/user.json` |
-| `e2e/smoke.spec.ts` | Smoke tests: unauthenticated redirect check + authenticated page load checks |
+| `playwright.local.config.ts` | Disposable checkout, local migrations and managed development server |
+| `e2e/local.setup.ts`, `e2e/local-account.ts` | Synthetic credential rows and UI login |
+| `e2e/wrangler-environment.ts` | Child-only disposable home/XDG/AppData and keyring isolation |
+| `e2e/ownership.spec.ts` | Real API authorization and D1 ownership tests |
+| `e2e/regression.spec.ts` | Deterministic market interactions and dungeon efficiency update/reset |
+| `e2e/auth.setup.ts` | Smoke login fixture — saves session to `playwright/.auth/user.json`; CI uses it only post-deploy |
+| `e2e/smoke.spec.ts` | Unauthenticated redirect plus status, route, main and heading assertions |
+| `tests/unit/cron/` | Current price/recipe cron outcomes, deferral and pagination characterization |
 | `scripts/test-idlemmo-runtime.mjs` | Native workerd catalog-sync regression runner (`npm run test:runtime`); uses the deployment compatibility date |
 | `tests/runtime/idlemmo-sync.worker.ts` | HTTP entry into the actual manual catalog-sync route with a real coordinator/Durable Object |
 | `tests/runtime/idlemmo-sync-support.ts` | Isolated test auth, persistence and OpenNext-context boundaries |
 | `tests/runtime/idlemmo-origin.worker.ts` | Isolated upstream API fixture, including redirects and quota exhaustion |
-| `.github/workflows/ci.yml` | CI/CD workflow — runs type check, build, D1 migrations, deploys `master` to Cloudflare Workers, and smoke-tests Cloudflare production |
+| `.github/workflows/ci.yml` | Lint, types, unit/runtime/build, PR-local browser regression, master migrations/deploy and post-deploy smoke |
 
-**Secrets required** (already in GitHub repo): `E2E_EMAIL`, `E2E_PASSWORD`
+**Production smoke only** (already in GitHub repo): `E2E_EMAIL`, `E2E_PASSWORD`. PR-local regression uses generated credentials.
 
 ---
 

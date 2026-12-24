@@ -14,6 +14,13 @@ Never grep the entire project or read files speculatively before completing step
 
 # Documentation Update After Any Task — MANDATORY
 
+The change author updates the affected reference alongside the change. Backend owns
+API and persistence notes; frontend owns feature behavior; QA and the author update
+`docs/testing.md` for scenario changes. The lead maintains `docs/iteration/engineering-baseline.md`,
+`docs/iteration/improvements.md` and `docs/adr/` for significant decisions.
+Reviewers verify documentation against executable behavior. Run `npm run test:regression`
+only in disposable checkouts; production smoke is not PR verification.
+
 After every task that adds, moves, or renames a route, component, DB column, cron job, or lib export:
 - **`docs/project-map.md`** — update the relevant feature area(s)
 - **`docs/database.md`** — update if schema changed

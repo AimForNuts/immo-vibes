@@ -108,7 +108,7 @@ xp_per_hour = enemies_per_hour × xp_per_kill_at_scaled_level
 enemies_per_hour = enemies_per_second × 3600
 ```
 
-XP per kill at scaled level is proportional to level — empirical base values needed per zone (see `data/zones.ts`).
+XP per kill at scaled level is proportional to level — empirical base values needed per zone.
 
 ---
 

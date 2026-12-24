@@ -117,12 +117,11 @@ Empty response body.
 
 | Status | Body | Cause |
 |---|---|---|
-| 400 | `{ "error": "charId must be a positive integer" }` | `charId` path parameter was not a positive integer. |
 | 403 | `{ "error": "Forbidden" }` | Missing session or non-admin user. |
 
 ### Side Effects
 
-Deletes the `user` row. Character rows cascade via the foreign key on `characters.user_id`.
+`deleteUser` in `lib/services/auth-users.service.ts` explicitly batches removal of sessions, accounts, tracked prices, gear presets, pets, characters and preferences before deleting the user. Character cleanup does not rely on a foreign key.
 
 ---
 

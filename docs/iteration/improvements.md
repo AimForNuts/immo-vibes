@@ -17,11 +17,11 @@ Priority labels:
 | Done | Documentation | Bring `app/api/README.md` up to date with all current admin, cron, item zone, dungeon, pet, and market behavior. | Completed in `feat/project-docs`; route discovery now reflects the current route files and calls out remaining detailed-doc gaps. |
 | Done | API docs | Add missing internal API docs for admin zones/users/items/dungeons routes and cron routes. | Completed in `feat/admin-api-docs`; detailed docs now cover admin items, users, zones, existing dungeon sync docs, and cron sync routes. |
 | Done | Sync jobs | Retire `app/api/cron/sync-market/route.ts`. | Completed in `feat/admin-api-docs`; the duplicate unscheduled route was removed in favor of `sync-items`. |
-| P1 | Admin world data | Implement real enemy and world boss sync or clearly mark the pages/routes as manual/picker-only. | Tables and placeholders exist, but the lifecycle is not fully specified. |
-| P1 | Auth | Replace the password recovery placeholder with a working better-auth recovery flow. | It is a visible account-management gap. |
-| P1 | Validation | Audit route handlers for consistent Zod or equivalent boundary validation. | The project convention requires boundary validation, but this is easiest to erode over time. |
-| P1 | Tests | Add focused tests for market price fallback/cache behavior and gear stat tier calculations. | These are calculation/data correctness hotspots. |
-| P1 | Observability | Add structured sync job logs/status views that persist enough detail for failures and partial progress. | Sync routes touch external APIs and rate limits; failures should be diagnosable without digging through deployment logs. |
+| P1 | Admin world data | Implement real enemy and world boss sync or clearly mark the pages/routes as manual/picker-only. | Placeholders and historical schema designs exist; no tracked migrations provision these tables. |
+| Done | Auth | Password recovery uses better-auth reset tokens and optional Resend delivery. | See `lib/auth.ts`, `lib/services/password-reset-email.ts` and the recovery forms. |
+| P1 | Validation | Audit route handlers for consistent boundary validation. | Reuse `lib/validation/api.ts` or an equivalent; Zod is not a direct application dependency. |
+| Done | Tests | Cover market price fallback/cache behavior and gear stat tier calculations. | `tests/unit/market/price-route.test.ts` and `tests/unit/gear/gear-stats.test.ts`. |
+| Partial | Observability | Extend existing `sync_job_logs` with run IDs, counters and recovery semantics where needed. | Logs already exist; job failure/success reporting remains a separately approved correction. |
 | P2 | i18n | Add a translation completeness check for `messages/en.json` and `messages/pt.json`. | Prevents missing UI copy as features expand. |
 | P2 | Docs | Add short README files for Forge Planner, Dashboard Home, Settings, and Characters to match existing feature READMEs. | Several major areas have docs, but not all feature folders do. |
 
@@ -96,7 +96,6 @@ Priority labels:
 
 ### Settings And Account
 
-- Finish password recovery.
 - Add API token validation status and timestamp.
 - Add a primary character selector populated from the token instead of requiring manual ID entry.
 - Add account deletion/export affordances if the product needs them.
@@ -107,10 +106,10 @@ Priority labels:
 
 ### Documentation Consistency
 
-- Update `app/api/README.md` to reflect current `POST` cron handlers, admin route breadth, zone routes, dungeons routes, and pet routes.
-- Add an internal API doc per route group under `docs/api/internal/`.
+- Keep the API inventory and `docs/api/internal/` contracts synchronized with routes.
 - Add a "docs required when touching this area" checklist to feature READMEs.
-- Normalize Markdown encoding where copied punctuation currently renders as mojibake in some shell output.
+- Keep current behavior separate from historical designs such as `docs/gear-comparison.md` and `docs/PLAN.md`.
+- Use `docs/testing.md` for the test strategy/coverage map and `docs/adr/` for significant decisions; avoid duplicate manuals.
 
 ### Architecture And Separation Of Concerns
 
@@ -121,7 +120,7 @@ Priority labels:
 
 ### Data And Sync Reliability
 
-- Add persisted sync run history: job, run id, started/completed, status, counters, error summary.
+- Extend the existing persisted `sync_job_logs` with run id, started/completed timestamps and structured counters where current events are insufficient.
 - Add rate-limit metrics per IdleMMO endpoint.
 - Document retry/backoff behavior in one place and keep admin/cron implementations aligned.
 - Add idempotency notes for each sync route.
@@ -136,28 +135,21 @@ Priority labels:
 
 ### Testing
 
-- Add unit tests for:
-  - Gear tier stat calculations.
-  - Market price fallback and tier normalization.
-  - Dashboard preference validation.
-  - Admin service filtering/pagination helpers.
-- Add integration tests for:
-  - Investments CRUD and history.
-  - Pet sync and pet stats.
-  - Admin zone associations.
-- Expand Playwright smoke coverage for:
-  - Market.
-  - Forge Planner.
-  - Gear.
-  - Dungeons.
-  - Settings.
-  - Admin pages for admin-auth storage state.
+Existing market/gear calculations, cron outcomes, local D1 investment ownership,
+login, market interactions, dungeon efficiency and route-specific smoke coverage
+are mapped in `docs/testing.md`. Remaining work:
+
+- Add unit tests for dashboard preference validation and admin filtering/pagination.
+- Add integration tests for pet sync/stats and admin zone associations.
+- Add functional coverage for Forge, gear presets/interactions, settings persistence,
+  investments UI and admin-authenticated pages.
+- Add accessibility and deterministic visual regression checks without live-data churn.
 
 ### Developer Experience
 
-- Add a docs index page under `docs/README.md`.
-- Add script shortcuts for common checks: typecheck, unit tests, e2e smoke, integration tests.
-- Add a `.env.example` audit to include every env var used by code/tests/deploy.
+- Keep `README.md`, `docs/project-map.md` and `docs/testing.md` as the documentation index; do not add a duplicate `docs/README.md`.
+- `npm run test:regression` provides isolated integration/browser checks; consider a typecheck shortcut separately.
+- Keep the README's local environment template current; test/deploy secrets stay in their documented environments. The delivery guard intentionally rejects committed `.env.*` files.
 - Add a local setup note for symlinked `node_modules` inside worktrees.
 - Consider a small route inventory script that regenerates an API route list for docs review.
 
@@ -181,19 +173,34 @@ Priority labels:
 - Check responsive behavior for dense admin and market UIs.
 - Add accessible labels for icon-only actions if any are missing.
 
+### Deferred engineering debt (phases 3+)
+
+These are confirmed observations, not authorization to change behavior. See the
+characterization tests and `docs/testing.md` before proposing a correction.
+
+| Priority | Area | Outstanding task |
+|---|---|---|
+| P0 | Auth schema | Reconcile better-auth's expected `user.banned` and related plugin columns through a reviewed append-only migration; fresh registration currently fails. |
+| P0 | Recipe sync | Correct OFFSET pagination over the shrinking missing-result set; `tests/unit/cron/sync-recipes.test.ts` characterizes skipped rows. |
+| P0 | Sync outcomes | Distinguish no data, upstream failures and partial writes before changing status/log/HTTP behavior. |
+| P1 | Frontend | Retry incomplete market loads and prevent character refresh failures from being announced as success. |
+| P1 | API contracts | Characterize malformed numeric parameters before standardizing parsing; preserve approved response contracts. |
+| P1 | Account admin | Characterize partial email/password update failure and error exposure before changing behavior. |
+| P1 | Accessibility | Preserve Space activation and other keyboard/focus behavior while closing identified gaps. |
+| P2 | Data access | Measure narrower market projections and review overlapping price-history indexes without editing old migrations. |
+| P2 | Operations | Verify cron schedule/configuration parity and unknown-trigger handling without changing UTC schedules. |
+
 ---
 
 ## Documentation Gaps To Close
 
 | Gap | Suggested File |
 |---|---|
-| Current API route inventory and route groups | `app/api/README.md` |
 | Dashboard home behavior | `app/(dashboard)/dashboard/README.md` |
 | Settings/account behavior | `app/(dashboard)/dashboard/settings/README.md` |
 | Characters/pets behavior | `app/(dashboard)/dashboard/characters/README.md` |
 | Forge Planner behavior | `app/(dashboard)/dashboard/forge-planner/README.md` |
-| Test/environment setup | `docs/testing.md` |
-| Deployment and cron operations | `docs/operations.md` |
+| Deployment and cron operations | Keep `docs/deployment/cloudflare.md`; a separate operations manual is unnecessary |
 
 ---
 

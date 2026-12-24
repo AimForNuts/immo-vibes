@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:regression": "playwright test --config playwright.local.config.ts",
     "test:runtime": "node scripts/test-idlemmo-runtime.mjs"
   },
   "dependencies": {

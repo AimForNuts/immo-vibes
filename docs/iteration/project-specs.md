@@ -32,8 +32,8 @@ The app currently focuses on:
 | Styling | Tailwind CSS, shadcn/ui base-ui variant |
 | Icons | lucide-react |
 | i18n | next-intl with `localePrefix: "never"` |
-| Validation | Zod where boundary validation exists |
-| Tests | Vitest unit/integration tests, Playwright smoke tests |
+| Validation | Shared `lib/validation/api.ts` helpers plus route-specific parsing |
+| Tests | Vitest, native workerd regression, Playwright local integration and post-deploy smoke |
 | Deploy | GitHub Actions to Cloudflare Workers |
 | Cron | Cloudflare Cron Triggers |
 
@@ -55,13 +55,23 @@ Important repo constraint: before modifying Next.js, better-auth, Cloudflare D1 
 | `data/` | Static game data not provided by IdleMMO APIs. |
 | `docs/` | Project map, game mechanics, API references, database reference, plans, specs, and iteration docs. |
 | `messages/` | English and Portuguese translation dictionaries. |
-| `tests/` | Unit and integration tests. |
-| `e2e/` | Playwright smoke tests. |
+| `tests/` | Vitest tests and native Worker fixtures. |
+| `e2e/` | Playwright UI, local API/D1 integration, and read-only smoke tests. |
 | `public/` | Static assets, including the ImmoWeb Suite logo. |
 
 ---
 
 ## Feature Areas
+
+### Runtime boundaries
+
+HTTP enters `worker.ts` → OpenNext → pages/actions or API handlers. Server entry
+points resolve sessions and permissions. Services own parameterized D1 access;
+browser hooks own interaction and cancellation. Pure calculator rules stay in
+feature libraries or domain modules. Scheduled events dispatch authenticated
+POSTs to the cron routes, not to admin routes. `sync_state` records job state,
+`sync_job_logs` records events and R2 stores best-effort snapshots, not authoritative rows.
+See [decisions](../adr/README.md) and [operational flow](../deployment/cloudflare.md).
 
 ### Landing, Auth, And Account Setup
 
@@ -281,7 +291,7 @@ The admin panel is a protected management surface for economy, world, and user d
 Core areas:
 
 - Economy: item table, inspect/sync/price tooling, store price editing.
-- World: dungeons, zones, associations, placeholder enemies/world bosses pages.
+- World: dungeons, zones, associations, and manual/picker-only enemy/world boss pages; their historical catalog tables are not provisioned by tracked migrations.
 - Users: user table, email/password update, delete, character dissociation.
 
 Core files:
@@ -329,7 +339,7 @@ Operational constraints:
 
 - Cloudflare Cron Triggers call the existing cron routes through the Worker `scheduled` handler.
 - Cron routes are protected by `CRON_SECRET`.
-- IdleMMO rate limits must be respected by server-side retry code and the browser queue.
+- The [shared coordinator](../api/rate-limiting.md) owns per-key quota. Bounded sync admission can defer via 429; completed writes remain in D1.
 
 ### i18n
 
@@ -403,7 +413,9 @@ Human-readable table reference: `docs/database.md`.
 
 ## External Integration Summary
 
-All server-side IdleMMO calls should go through `lib/idlemmo.ts`.
+`lib/idlemmo.ts` provides typed calls. Both these and route-specific calls use
+`rateLimitedIdleMmoFetch` → `IDLEMMO_REQUESTS`; sync uses `lib/services/idlemmo-sync.service.ts`.
+Client queues improve ordering but are not the authority for quota or cooldown.
 
 Current integration areas:
 
@@ -421,28 +433,8 @@ Browser-side calls to IdleMMO proxy routes should use the rate-limit-aware queue
 
 ## Test Coverage Map
 
-| Test Area | Files |
-|---|---|
-| Forge material totals | `tests/unit/forge-planner.test.ts` |
-| Combat scaling | `tests/unit/combat/scaling.test.ts` |
-| Dungeon difficulty | `tests/unit/dungeons/difficulty.test.ts` |
-| IdleMMO rate limiting | `tests/unit/idlemmo/rate-limit.test.ts` |
-| Live/API character checks | `tests/integration/characters/characters.api.test.ts` |
-| Live/API dungeon checks | `tests/integration/dungeons/dungeons.api.test.ts` |
-| Live/API enemy checks | `tests/integration/enemies/enemies.api.test.ts` |
-| Live/API item checks | `tests/integration/items/items.api.test.ts` |
-| Production smoke checks | `e2e/smoke.spec.ts`, `e2e/auth.setup.ts` |
-
-Typical verification commands:
-
-```bash
-npm run test
-npm run lint
-npx tsc --noEmit
-npx playwright test
-```
-
-Some integration/e2e tests require environment variables, database access, or saved auth state.
+Use the [testing strategy and scenario map](../testing.md) for executable checks,
+fixtures, environment requirements and gaps. No live API checks are assumed.
 
 ---
 
@@ -457,7 +449,10 @@ Some integration/e2e tests require environment variables, database access, or sa
 | Game formulas and constants | `docs/game-mechanics/` |
 | Current project specs | `docs/iteration/project-specs.md` |
 | Improvement backlog | `docs/iteration/improvements.md` |
-| Historical design decisions | `docs/specs/`, `docs/plans/`, `docs/superpowers/` |
+| Historical design decisions | `docs/specs/`, `docs/plans/`; `docs/superpowers/` when present |
+| Accepted architecture decisions | `docs/adr/` |
+| Test strategy and actual scenario map | `docs/testing.md` |
+| Baseline progress, evidence and blockers | `docs/iteration/engineering-baseline.md` |
 
 ---
 

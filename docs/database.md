@@ -34,8 +34,7 @@ Cloudflare D1 is the database for app data and better-auth tables. D1 migrations
 | Dungeon catalog (difficulty, duration, loot) | D1 `dungeons` | `id`, `name`, `zone_id`, `difficulty`, `duration_ms`, `loot` |
 | User account/profile and IdleMMO token | D1 `user` | `id`, `email`, `role`, `idlemmo_token`, `idlemmo_character_id` |
 | Auth sessions/accounts/verifications | D1 `session`, D1 `account`, D1 `verification` | better-auth managed columns |
-| Enemy catalog (name, level, drops) | `enemies` | `id`, `name`, `level`, `zone_id`, `loot` |
-| World boss catalog (name, level, drops) | `world_bosses` | `id`, `name`, `level`, `zone_id`, `loot` |
+| Enemy and world boss catalogs | Historical designs below | Not provisioned by migrations 0001–0013 |
 
 ---
 
@@ -47,7 +46,8 @@ One row per unique item in the IdleMMO catalogue.
 Populated in stages by three separate sync jobs.
 This table lives in Cloudflare D1 database `immo-web-suite-sync` and is accessed through `lib/services/items.service.ts`.
 Created by D1 migration `d1/migrations/0011_items.sql`.
-JSON-style columns are stored as text in D1.\r\n
+JSON-style columns are stored as text in D1. The physical schema is defined by the migrations.
+
 | Column | Type | Nullable | Populated by | Notes |
 |---|---|---|---|---|
 | `hashed_id` | text PK | — | sync-items | IdleMMO item identifier |
@@ -65,11 +65,11 @@ JSON-style columns are stored as text in D1.\r\n
 | `description` | text | ✓ | sync-inspect | Flavour text |
 | `is_tradeable` | boolean | ✓ | sync-inspect | Whether the item can be listed on the market |
 | `max_tier` | integer | ✓ | sync-inspect | Highest tier available (1 = no tiers) |
-| `requirements` | jsonb | ✓ | sync-inspect | Skill/level gates e.g. `{"strength": 100}` |
-| `base_stats` | jsonb | ✓ | sync-inspect | Combat stats at tier 1 e.g. `{"attack_power": 120}` |
-| `tier_modifiers` | jsonb | ✓ | sync-inspect | Additive bonus per tier e.g. `{"attack_power": 10}` |
-| `effects` | jsonb | ✓ | sync-inspect | Passive bonuses (see `ItemEffect` type in schema) |
-| `recipe` | jsonb | ✓ | sync-inspect | Full recipe: skill, level, materials, result (see `ItemRecipe` type) |
+| `requirements` | text (JSON) | ✓ | sync-inspect | Skill/level gates e.g. `{"strength": 100}` |
+| `base_stats` | text (JSON) | ✓ | sync-inspect | Combat stats at tier 1 e.g. `{"attack_power": 120}` |
+| `tier_modifiers` | text (JSON) | ✓ | sync-inspect | Additive bonus per tier e.g. `{"attack_power": 10}` |
+| `effects` | text (JSON) | ✓ | sync-inspect | Passive bonuses (see `ItemEffect` type in schema) |
+| `recipe` | text (JSON) | ✓ | sync-inspect | Full recipe: skill, level, materials, result (see `ItemRecipe` type) |
 | `inspected_at` | timestamp | ✓ | sync-inspect | When inspect data was last synced |
 
 **Drop location data** (enemies, dungeons, world bosses, skill nodes) was previously stored as `where_to_find` on this table. It now lives in the `zones` table — see below.
@@ -189,7 +189,7 @@ Editable admin catalog of curated IdleMMO API endpoints that the API Inspector c
 | `label` | text | - | Display label |
 | `method` | text | - | Currently `GET` |
 | `path_template` | text | - | IdleMMO path with path params, e.g. `/v1/guild/{id}/hall` |
-| `config` | jsonb | - | Params, editable test values, default test values, notes |
+| `config` | text (JSON) | - | Params, editable test values, default test values, notes |
 | `notes` | text | yes | Optional admin notes |
 | `created_at` | timestamp | - | Created time |
 | `updated_at` | timestamp | - | Last edited time |
@@ -204,10 +204,10 @@ One active typed response schema per API Inspector endpoint.
 | Column | Type | Nullable | Notes |
 |---|---|---|---|
 | `endpoint_key` | text PK FK | - | References `api_endpoint_specs.key` |
-| `inferred_schema` | jsonb | yes | Most recently saved inferred schema |
-| `manual_schema` | jsonb | yes | Admin override schema |
-| `active_schema` | jsonb | yes | Current schema used for comparison |
-| `deprecated_fields` | jsonb | - | Explicitly marked deprecated field paths |
+| `inferred_schema` | text (JSON) | yes | Most recently saved inferred schema |
+| `manual_schema` | text (JSON) | yes | Admin override schema |
+| `active_schema` | text (JSON) | yes | Current schema used for comparison |
+| `deprecated_fields` | text (JSON) | - | Explicitly marked deprecated field paths |
 | `version` | integer | - | Increments on save/merge/override/deprecate |
 | `last_seen_at` | timestamp | yes | Last schema update from inspector activity |
 | `updated_by_user_id` | text FK | yes | Admin who last changed it |
@@ -224,13 +224,13 @@ Derived metadata for each inspector run. Raw responses are not stored; the UI on
 |---|---|---|---|
 | `id` | text PK | - | UUID |
 | `endpoint_key` | text FK | - | References `api_endpoint_specs.key` |
-| `params` | jsonb | - | Params used for this observation |
+| `params` | text (JSON) | - | Params used for this observation |
 | `status_code` | integer | - | IdleMMO HTTP status |
 | `duration_ms` | integer | - | Request duration |
-| `inferred_schema` | jsonb | - | Typed schema inferred from this response |
-| `new_fields` | jsonb | - | Field paths present in this run but absent from active schema |
-| `missing_fields` | jsonb | - | Field paths absent in this run but present in active schema |
-| `type_conflicts` | jsonb | - | Field paths with conflicting types |
+| `inferred_schema` | text (JSON) | - | Typed schema inferred from this response |
+| `new_fields` | text (JSON) | - | Field paths present in this run but absent from active schema |
+| `missing_fields` | text (JSON) | - | Field paths absent in this run but present in active schema |
+| `type_conflicts` | text (JSON) | - | Field paths with conflicting types |
 | `created_by_user_id` | text FK | yes | Admin who ran the observation |
 | `created_at` | timestamp | - | Observation time |
 
@@ -421,7 +421,7 @@ This table lives in Cloudflare D1 database `immo-web-suite-sync` and is accessed
 
 ---
 
-### `enemies`
+### `enemies` (historical design, not migrated)
 
 Enemy catalog. One row per IdleMMO enemy. Populated by a future admin sync action.
 
@@ -432,14 +432,14 @@ Enemy catalog. One row per IdleMMO enemy. Populated by a future admin sync actio
 | `level` | integer | — | Enemy level. Default 0. |
 | `zone_id` | integer FK → `zones.id` | ✓ | `ON DELETE SET NULL` |
 | `image_url` | text | ✓ | CDN URL |
-| `loot` | jsonb | ✓ | Array of `{ item_hashed_id, chance }` |
+| `loot` | text (JSON) | ✓ | Array of `{ item_hashed_id, chance }` |
 | `synced_at` | timestamp | ✓ | When last synced |
 
 **Admin lifecycle**: table exists for future enemy admin/sync work. There is no current `app/api/admin/enemies` route in this branch.
 
 ---
 
-### `world_bosses`
+### `world_bosses` (historical design, not migrated)
 
 World boss catalog. Same shape as `enemies` — separated because bosses appear on a different schedule and have distinct game mechanics.
 
@@ -450,7 +450,7 @@ World boss catalog. Same shape as `enemies` — separated because bosses appear 
 | `level` | integer | — | Boss level. Default 0. |
 | `zone_id` | integer FK → `zones.id` | ✓ | `ON DELETE SET NULL` |
 | `image_url` | text | ✓ | CDN URL |
-| `loot` | jsonb | ✓ | Array of `{ item_hashed_id, chance }` |
+| `loot` | text (JSON) | ✓ | Array of `{ item_hashed_id, chance }` |
 | `synced_at` | timestamp | ✓ | When last synced |
 
 **Admin lifecycle**: table exists for future world boss admin/sync work. There is no current `app/api/admin/world-bosses` route in this branch.
