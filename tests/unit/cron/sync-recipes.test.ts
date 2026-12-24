@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
-// Characterization tests for the recipe cron route. These pin the CURRENT
-// behavior of POST /api/cron/sync-recipes so future refactors do not silently
-// change outcomes, including the OFFSET pagination over a shrinking result set.
+// Tests for the recipe cron route. These pin the CORRECTED behavior of
+// POST /api/cron/sync-recipes: iteration is bounded by the full RECIPE catalog
+// page count (stable page windows) rather than the shrinking missing-result
+// set, so resolving or failing rows never skip eligible IDs or extend the run.
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   token: vi.fn(),
   getState: vi.fn(),
   upsertState: vi.fn(),
+  countByType: vi.fn(),
   getMissing: vi.fn(),
   updateRecipe: vi.fn(),
   log: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock("@/lib/idlemmo-rate-limit", () => ({
 }));
 vi.mock("@/lib/services/auth-users.service", () => ({ getFirstAdminIdleMMOToken: mocks.token }));
 vi.mock("@/lib/services/items.service", () => ({
+  countItemsByType: mocks.countByType,
   getMissingRecipeResultItemIds: mocks.getMissing,
   updateRecipeResult: mocks.updateRecipe,
 }));
@@ -63,6 +66,25 @@ function itemsDoneToday() {
 function inspect(resultHashedId: string | null) {
   return Response.json({
     item: { recipe: { result: resultHashedId ? { hashed_item_id: resultHashedId } : null } },
+  });
+}
+
+function itemIdFrom(url: string): string {
+  return (url.match(/\/item\/([^/]+)\/inspect/) ?? [])[1] ?? "";
+}
+
+// Simulates the corrected D1 query: LIMIT/OFFSET over the stable full RECIPE
+// catalog, then only still-missing rows within that window are returned.
+function stableCatalogWindows(ids: string[], missing: Set<string>) {
+  mocks.getMissing.mockImplementation(async (page: number, pageSize: number) => {
+    const offset = (page - 1) * pageSize;
+    return ids
+      .slice(offset, offset + pageSize)
+      .filter((id) => missing.has(id))
+      .map((hashedId) => ({ hashedId }));
+  });
+  mocks.updateRecipe.mockImplementation(async (hashedId: string) => {
+    missing.delete(hashedId);
   });
 }
 
@@ -112,9 +134,8 @@ describe("sync-recipes cron", () => {
   });
 
   it("populates recipe results and writes the sentinel when there is no result", async () => {
-    mocks.getMissing
-      .mockResolvedValueOnce([{ hashedId: "recipe-1" }, { hashedId: "recipe-2" }])
-      .mockResolvedValue([]);
+    mocks.countByType.mockResolvedValue(2);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "recipe-1" }, { hashedId: "recipe-2" }]);
     mocks.fetch
       .mockResolvedValueOnce(inspect("result-1"))
       .mockResolvedValueOnce(inspect(null));
@@ -125,14 +146,13 @@ describe("sync-recipes cron", () => {
 
     expect(mocks.updateRecipe).toHaveBeenCalledWith("recipe-1", "result-1");
     expect(mocks.updateRecipe).toHaveBeenCalledWith("recipe-2", "NONE");
-    expect(mocks.getMissing.mock.calls).toEqual([[1, 80], [2, 80]]);
+    expect(mocks.getMissing.mock.calls).toEqual([[1, 80]]);
     expect(mocks.upsertState).toHaveBeenLastCalledWith(expect.objectContaining({ job: "recipes", status: "done" }));
   });
 
   it("characterizes partial upstream failure returning HTTP 200 and marking recipes done", async () => {
-    mocks.getMissing
-      .mockResolvedValueOnce([{ hashedId: "recipe-1" }, { hashedId: "recipe-2" }])
-      .mockResolvedValue([]);
+    mocks.countByType.mockResolvedValue(2);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "recipe-1" }, { hashedId: "recipe-2" }]);
     mocks.fetch
       .mockResolvedValueOnce(inspect("result-1"))
       .mockResolvedValueOnce(new Response(null, { status: 404 }));
@@ -145,7 +165,8 @@ describe("sync-recipes cron", () => {
   });
 
   it("returns the shared deferral when the batch hits a 429", async () => {
-    mocks.getMissing.mockResolvedValueOnce([{ hashedId: "recipe-1" }]).mockResolvedValue([]);
+    mocks.countByType.mockResolvedValue(1);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "recipe-1" }]);
     mocks.fetch.mockResolvedValue(Response.json({}, { status: 429, headers: { "Retry-After": "60" } }));
 
     const response = await POST(makeRequest(`Bearer ${SECRET}`));
@@ -154,31 +175,42 @@ describe("sync-recipes cron", () => {
     expect(mocks.upsertState).toHaveBeenCalledWith(expect.objectContaining({ job: "recipes", status: "failed" }));
   });
 
-  it("uses OFFSET pagination over a shrinking result set, so later pages can skip rows", async () => {
-    // Simulate the D1 query semantics: WHERE recipe_result_hashed_id IS NULL
-    // ORDER BY hashed_id ASC LIMIT 80 OFFSET (page-1)*80, with updateRecipeResult
-    // removing rows from the matching set as they are populated.
+  it("processes every catalog page once and never skips eligible IDs as missing rows shrink", async () => {
     const ids = Array.from({ length: 200 }, (_, index) => `item-${String(index + 1).padStart(3, "0")}`);
-    let remaining = [...ids];
-
-    mocks.getMissing.mockImplementation(async (page: number, pageSize: number) => {
-      const offset = (page - 1) * pageSize;
-      return remaining.slice(offset, offset + pageSize).map((hashedId) => ({ hashedId }));
-    });
-    mocks.updateRecipe.mockImplementation(async (hashedId: string) => {
-      remaining = remaining.filter((id) => id !== hashedId);
-    });
+    const missing = new Set(ids);
+    mocks.countByType.mockResolvedValue(ids.length);
+    stableCatalogWindows(ids, missing);
     mocks.fetch.mockImplementation(async () => inspect("some-result"));
 
     const response = await POST(makeRequest(`Bearer ${SECRET}`));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ populated: 120, noData: 0, errors: 0 });
+    expect(await response.json()).toEqual({ populated: 200, noData: 0, errors: 0 });
 
-    // Page 1 covers the first 80, page 2 skips ahead to offset 80 of what is
-    // left, so items 81..160 are never visited.
     expect(mocks.getMissing.mock.calls).toEqual([[1, 80], [2, 80], [3, 80]]);
-    expect(remaining).toEqual(ids.slice(80, 160));
+    expect(missing.size).toBe(0);
+    expect(mocks.updateRecipe).toHaveBeenCalledTimes(200);
+    expect(mocks.updateRecipe).toHaveBeenCalledWith("item-081", "some-result");
+    expect(mocks.updateRecipe).toHaveBeenCalledWith("item-200", "some-result");
+  });
+
+  it("bounds iteration to the catalog page count even when failures persist", async () => {
+    const ids = Array.from({ length: 200 }, (_, index) => `item-${String(index + 1).padStart(3, "0")}`);
+    const missing = new Set(ids);
+    mocks.countByType.mockResolvedValue(ids.length);
+    stableCatalogWindows(ids, missing);
+    mocks.fetch.mockImplementation(async (_token: string, url: string) => {
+      const id = itemIdFrom(url);
+      return ids.indexOf(id) < 80 ? new Response(null, { status: 404 }) : inspect("some-result");
+    });
+
+    const response = await POST(makeRequest(`Bearer ${SECRET}`));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ populated: 120, noData: 0, errors: 80 });
+
+    expect(mocks.getMissing.mock.calls).toEqual([[1, 80], [2, 80], [3, 80]]);
+    expect(missing.size).toBe(80);
     expect(mocks.updateRecipe).toHaveBeenCalledTimes(120);
-    expect(mocks.updateRecipe).not.toHaveBeenCalledWith("item-081", expect.anything());
+    expect(mocks.upsertState).toHaveBeenLastCalledWith(expect.objectContaining({ job: "recipes", status: "done" }));
+    expect(mocks.log).toHaveBeenLastCalledWith(expect.objectContaining({ job: "recipes", status: "progress" }));
   });
 });

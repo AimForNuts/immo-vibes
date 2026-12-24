@@ -181,7 +181,7 @@ characterization tests and `docs/testing.md` before proposing a correction.
 | Priority | Area | Outstanding task |
 |---|---|---|
 | P0 | Auth schema | Reconcile better-auth's expected `user.banned` and related plugin columns through a reviewed append-only migration; fresh registration currently fails. |
-| P0 | Recipe sync | Correct OFFSET pagination over the shrinking missing-result set; `tests/unit/cron/sync-recipes.test.ts` characterizes skipped rows. |
+| Done | Recipe sync | Correct OFFSET pagination over the shrinking missing-result set via stable RECIPE catalog page windows (TD-01). |
 | P0 | Sync outcomes | Distinguish no data, upstream failures and partial writes before changing status/log/HTTP behavior. |
 | P1 | Frontend | Retry incomplete market loads and prevent character refresh failures from being announced as success. |
 | P1 | API contracts | Characterize malformed numeric parameters before standardizing parsing; preserve approved response contracts. |

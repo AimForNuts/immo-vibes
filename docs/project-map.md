@@ -124,12 +124,15 @@ Weekly cron that populates `recipeResultHashedId` for RECIPE-type items.
 |---|---|
 | Cron route | `app/api/cron/sync-recipes/route.ts` |
 | Admin route | `app/api/admin/sync-recipes/route.ts` |
+| Service | `lib/services/items.service.ts` (`getMissingRecipeResultItemIds`, stable RECIPE catalog page windows) |
 | IdleMMO client | `lib/idlemmo.ts` → `inspectItem()` |
 
 **DB tables**: D1 `items` (write `recipeResultHashedId`), D1 `sync_state` (gates on items done, marks recipes done), D1 `sync_job_logs` (cron lifecycle events)
 **External API**: `GET /v1/item/{hashedId}/inspect`
 **Schedule**: Monday 02:00 UTC (`0 2 * * 1`)
-**Docs**: `docs/database.md`
+**Docs**: `docs/database.md`, `docs/api/internal/cron-sync.md`
+
+Pagination: candidates are read in stable RECIPE catalog page windows ordered by `hashed_id`; `LIMIT/OFFSET` paginates the full catalog, then rows still missing `recipe_result_hashed_id` are filtered from that window. The cron loop is bounded by the catalog page count, and the admin route reports `totalPages` from the catalog so it stays stable as `NULL` values resolve.
 
 ---
 
@@ -488,7 +491,7 @@ smoke sets the production `BASE_URL`. See [testing](testing.md) for safety bound
 | `e2e/regression.spec.ts` | Primary-character dashboard heading, deterministic market interactions and dungeon efficiency update/reset |
 | `e2e/auth.setup.ts` | Smoke login fixture — saves session to `playwright/.auth/user.json`; CI uses it only post-deploy |
 | `e2e/smoke.spec.ts` | Unauthenticated redirect plus status, route, main and heading assertions |
-| `tests/unit/cron/` | Current price/recipe cron outcomes, deferral and pagination characterization |
+| `tests/unit/cron/` | Current price/recipe cron outcomes, deferral and stable-window pagination |
 | `scripts/test-idlemmo-runtime.mjs` | Native workerd catalog-sync regression runner (`npm run test:runtime`); uses the deployment compatibility date |
 | `tests/runtime/idlemmo-sync.worker.ts` | HTTP entry into the actual manual catalog-sync route with a real coordinator/Durable Object |
 | `tests/runtime/idlemmo-sync-support.ts` | Isolated test auth, persistence and OpenNext-context boundaries |

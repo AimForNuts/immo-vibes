@@ -391,9 +391,22 @@ export async function countMissingRecipeResults(): Promise<number> {
 }
 
 export async function getMissingRecipeResultItemIds(page: number, pageSize: number): Promise<Array<{ hashedId: string }>> {
+  // Paginate over the STABLE full RECIPE catalog (ordered by hashed_id), then
+  // filter to rows still missing recipe_result_hashed_id within that window.
+  // This keeps catalog page membership fixed as rows are resolved, so later
+  // OFFSET pages never skip eligible rows.
   const offset = (page - 1) * pageSize;
   const { results } = await getD1()
-    .prepare("SELECT hashed_id FROM items WHERE type = 'RECIPE' AND recipe_result_hashed_id IS NULL ORDER BY hashed_id ASC LIMIT ? OFFSET ?")
+    .prepare(
+      `SELECT hashed_id FROM (
+         SELECT hashed_id, recipe_result_hashed_id FROM items
+         WHERE type = 'RECIPE'
+         ORDER BY hashed_id ASC
+         LIMIT ? OFFSET ?
+       ) AS catalog_page
+       WHERE recipe_result_hashed_id IS NULL
+       ORDER BY hashed_id ASC`
+    )
     .bind(pageSize, offset)
     .all<{ hashed_id: string }>();
   return results.map((row) => ({ hashedId: row.hashed_id }));
