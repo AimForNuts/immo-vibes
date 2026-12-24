@@ -66,7 +66,9 @@ cross-user read and delete isolation, and owner deletion. Market browser tests
 use HTTP fixtures for deterministic UI behavior; they do not claim live API or
 market synchronization coverage. Both authentication setups use an English locale
 cookie without changing saved account preferences. Smoke tests require an HTTP 200, the requested
-path, a visible main element and the route's expected heading.
+path, a visible main element and the route's expected heading. Dashboard accepts
+both `Overview` and `Welcome back, {name}`; a dedicated regression seeds a fresh
+cached primary character to cover the latter without an upstream request.
 
 `npm run test:runtime` complements these tests with a real Durable Object and
 native workerd transport. `next dev` can use local D1/R2 bindings, but Wrangler
@@ -95,7 +97,7 @@ latest revision has been executed; see the baseline tracker for dated evidence.
 
 | Functionality | Unit | Local integration / runtime | Browser | Remaining priority |
 |---|:---:|:---:|:---:|---|
-| Login and protected dashboard | — | ✅ `e2e/local.setup.ts` | ✅ | Expired sessions, registration and password recovery |
+| Login and protected dashboard | — | ✅ `e2e/local.setup.ts` | ✅ login and primary-character heading | Expired sessions, registration and password recovery |
 | Role and cron authorization | — | ✅ `e2e/ownership.spec.ts` | ◐ login redirect | Full admin route matrix |
 | Investments and ownership | — | ✅ `e2e/ownership.spec.ts` | ◐ smoke | UI add/remove and persisted reload |
 | Characters and pets | — | — | ◐ smoke with no token | Refresh failures, pet sync/stats and permissions |

@@ -30,7 +30,7 @@ test.describe("unauthenticated redirects", () => {
 // ---------------------------------------------------------------------------
 
 const KEY_PAGES = [
-  { path: "/dashboard", label: "Dashboard home", heading: "Overview" },
+  { path: "/dashboard", label: "Dashboard home", heading: /^(?:Overview|Welcome back, .+)$/ },
   { path: "/dashboard/market", label: "Market", heading: "Market" },
   { path: "/dashboard/characters", label: "Characters", heading: "Characters" },
   { path: "/dashboard/gear", label: "Gear Calculator", heading: "Gear Comparison" },

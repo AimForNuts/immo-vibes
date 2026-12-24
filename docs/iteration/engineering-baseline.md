@@ -96,6 +96,16 @@ this file records delivery status rather than duplicating it.
 | Deep nested Windows worktrees | Wrangler local D1/WAL paths can exceed legacy path limits before browser startup | Use a short disposable checkout as documented in `docs/testing.md`, or Ubuntu CI. This is a test-environment constraint; do not change application or database path semantics. |
 | CI behavior on GitHub-hosted runners | Local Windows execution cannot prove GitHub Actions deployment behavior | Verify required PR checks after publication. Production deploy/smoke remains gated to master and is not run by this task. |
 
+## Post-merge smoke follow-up
+
+After PR #184 was merged manually, production smoke passed 8/9 checks. The
+persistent dashboard failure assumed `Overview`, but an account with a primary
+character renders `Welcome back, {name}`. One earlier retry returned HTTP 500;
+the rerun did not reproduce that status and failed only on the heading assertion.
+`fix/dashboard-smoke-heading` accepts both valid headings and adds a fresh cached
+primary-character regression without changing application behavior. Final review
+and verification belong in the follow-up PR handoff.
+
 ## Delivery state
 
 - Working branch: `chore/engineering-baseline`.
