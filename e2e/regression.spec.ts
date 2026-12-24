@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { seedLocalUser } from "./local-account";
 
 /**
  * Local-only regression coverage for deterministic user interactions.
@@ -154,6 +155,23 @@ test.describe("market browser interactions", () => {
     await expect(page.getByText("Attack Power", { exact: true })).toBeVisible();
     await expect(page.getByText("+12", { exact: true })).toBeVisible();
   });
+});
+
+test("dashboard welcomes a user with a fresh cached primary character", async ({ browser, baseURL }) => {
+  const { username, password } = await seedLocalUser(baseURL, { primaryCharacter: true });
+  const context = await browser.newContext({ baseURL });
+  try {
+    const page = await context.newPage();
+    await context.addCookies([{ name: "locale", value: "en", url: baseURL! }]);
+    const login = await page.request.post("/api/auth/sign-in/username", {
+      data: { username, password }, headers: { Origin: baseURL! }, maxRedirects: 0,
+    });
+    expect(login.status()).toBe(200);
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { name: "Welcome back, Fixture Hero", exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test("dungeon efficiency updates and resets the calculated duration", async ({ page }) => {

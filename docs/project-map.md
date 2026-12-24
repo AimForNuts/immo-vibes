@@ -485,7 +485,7 @@ smoke sets the production `BASE_URL`. See [testing](testing.md) for safety bound
 | `e2e/local.setup.ts`, `e2e/local-account.ts` | Synthetic credential rows and UI login |
 | `e2e/wrangler-environment.ts` | Child-only disposable home/XDG/AppData and keyring isolation |
 | `e2e/ownership.spec.ts` | Real API authorization and D1 ownership tests |
-| `e2e/regression.spec.ts` | Deterministic market interactions and dungeon efficiency update/reset |
+| `e2e/regression.spec.ts` | Primary-character dashboard heading, deterministic market interactions and dungeon efficiency update/reset |
 | `e2e/auth.setup.ts` | Smoke login fixture — saves session to `playwright/.auth/user.json`; CI uses it only post-deploy |
 | `e2e/smoke.spec.ts` | Unauthenticated redirect plus status, route, main and heading assertions |
 | `tests/unit/cron/` | Current price/recipe cron outcomes, deferral and pagination characterization |
