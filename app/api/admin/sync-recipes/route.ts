@@ -2,7 +2,7 @@ import type { NextRequest} from "next/server";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
-import { countMissingRecipeResults, getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/services/items.service";
+import { countItemsByType, countMissingRecipeResults, getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/services/items.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
 import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
 
@@ -29,7 +29,7 @@ const NO_RECIPE_SENTINEL = "NONE";
  *
  * Response: { populated, noData, errors, total, page, totalPages }
  *   total     — RECIPE items still missing recipe_result_hashed_id at call time
- *   totalPages — based on that total; re-running after completion returns 0/1/1
+ *   totalPages — based on the full RECIPE catalog page count, so it stays stable as NULL values are resolved
  */
 export async function POST(request: NextRequest) {
   const session = await auth.api.getSession({ headers: request.headers });
@@ -57,7 +57,11 @@ export async function POST(request: NextRequest) {
 
   const total = await countMissingRecipeResults();
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  // totalPages is based on the full RECIPE catalog so it stays stable as
+  // recipe_result_hashed_id values are resolved; `total` still reports the
+  // missing rows at call time.
+  const catalogCount = await countItemsByType("RECIPE");
+  const totalPages = Math.max(1, Math.ceil(catalogCount / pageSize));
 
   if (total === 0) {
     await recordSyncLog({

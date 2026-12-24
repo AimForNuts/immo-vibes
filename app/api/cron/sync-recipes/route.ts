@@ -1,7 +1,7 @@
 import type { NextRequest} from "next/server";
 import { NextResponse } from "next/server";
 import { getSyncStateJob, upsertSyncStateJob } from "@/lib/services/sync-state.service";
-import { getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/services/items.service";
+import { countItemsByType, getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/services/items.service";
 import { getFirstAdminIdleMMOToken } from "@/lib/services/auth-users.service";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
@@ -95,13 +95,16 @@ export async function POST(request: NextRequest) {
   let populated = 0;
   let noData    = 0;
   let errors    = 0;
-  let page      = 1;
 
-  // Process all pages within this single invocation
-  while (true) {
+  // Bound iteration by the full RECIPE catalog page count. Resolving
+  // recipe_result_hashed_id shrinks the missing-result set, so paging over the
+  // stable catalog (with empty candidate windows) prevents skipped rows, while
+  // failed rows (still NULL) cannot extend this invocation.
+  const catalogCount = await countItemsByType("RECIPE");
+  const totalPages   = Math.ceil(catalogCount / PAGE_SIZE);
+
+  for (let page = 1; page <= totalPages; page++) {
     const rows = await getMissingRecipeResultItemIds(page, PAGE_SIZE);
-
-    if (rows.length === 0) break;
 
     for (const { hashedId } of rows) {
       try {
@@ -132,8 +135,6 @@ export async function POST(request: NextRequest) {
         errors++;
       }
     }
-
-    page++;
   }
 
   // Mark done
@@ -145,7 +146,7 @@ export async function POST(request: NextRequest) {
       errors > 0
         ? `Cron recipe sync completed with ${errors} errors`
         : "Cron recipe sync completed",
-    details: { source: "cron", populated, noData, errors },
+    details: { source: "cron", populated, noData, errors, totalPages },
   });
 
   return NextResponse.json({ populated, noData, errors });

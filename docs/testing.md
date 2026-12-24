@@ -109,7 +109,8 @@ latest revision has been executed; see the baseline tracker for dated evidence.
 | Dungeon difficulty | ✅ `tests/unit/dungeons/difficulty.test.ts` | — | ✅ efficiency update/reset | Full readiness and equipment interaction |
 | Guild proxy/activity | ✅ `tests/unit/idlemmo/guild-*.test.ts` | — | — | Browser behavior and account isolation |
 | Settings and locale | — | — | ◐ smoke | Preference and locale persistence; translation parity |
-| Recipe cron | ✅ `tests/unit/cron/sync-recipes.test.ts` | — | — | Local D1 pagination; correction remains deferred |
+| Recipe cron | ✅ `tests/unit/cron/sync-recipes.test.ts` | — | — | Local D1 pagination; stable-window correction (TD-01) delivered |
+| Recipe sync admin route | ✅ `tests/unit/admin/sync-recipes.test.ts` | — | — | Stable totalPages, sequential manual page progression and deferral |
 | Price cron | ✅ `tests/unit/cron/sync-prices.test.ts` | — | — | Local D1 outcome/recovery scenarios |
 | Catalog synchronization | ✅ `tests/unit/idlemmo/catalog-sync.test.ts` | ✅ `npm run test:runtime` | — | Keep runtime regression with transport changes |
 | Request coordination | ✅ `tests/unit/idlemmo/request-coordinator.test.ts` | ✅ native workerd | — | Preserve per-key quota and fail-closed behavior |

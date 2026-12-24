@@ -103,6 +103,25 @@ GET https://api.idle-mmo.com/v1/item/{hashedId}/inspect
 
 for each matching recipe item.
 
+### Pagination
+
+Recipe candidates are read through `getMissingRecipeResultItemIds` in stable
+RECIPE catalog page windows. `LIMIT/OFFSET` applies to the full RECIPE catalog
+ordered by `hashed_id`, and only rows within that window that still have
+`recipe_result_hashed_id IS NULL` are returned. Resolving `recipe_result_hashed_id`
+(including the `"NONE"` sentinel) never changes catalog page membership, so later
+pages cannot skip eligible rows.
+
+The cron route bounds a single invocation by the full RECIPE catalog page count
+(`ceil(countItemsByType("RECIPE") / pageSize)`), including empty candidate
+windows. Rows that fail their inspect stay `NULL` for a later invocation but
+cannot extend the current run.
+
+The manual `POST /api/admin/sync-recipes` route reports `total` as the missing
+rows at call time and `totalPages` from the full RECIPE catalog page count, so
+`totalPages` stays stable as `NULL` values are resolved. `total === 0` keeps the
+existing skipped response.
+
 ### 200 OK
 
 When skipped by the gate:
@@ -133,7 +152,7 @@ When work runs:
 
 ### Side Effects
 
-- Reads recipe candidates from D1 `items` where `type = "RECIPE"` and `recipe_result_hashed_id IS NULL`.
+- Reads recipe candidates from D1 `items` in stable `type = "RECIPE"` catalog page windows, filtering `recipe_result_hashed_id IS NULL` within each window.
 - Marks `sync_state.job = "recipes"` as `failed` if no admin IdleMMO token is configured.
 - Stores the inspected result item hash when present.
 - Stores `"NONE"` when inspect succeeds but has no recipe result, excluding that row from later missing-result runs.
