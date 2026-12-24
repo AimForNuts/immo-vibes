@@ -25,17 +25,21 @@ Built with Next.js 16, better-auth, Cloudflare D1, Cloudflare R2, and shadcn/ui.
 
 ### 1. Install dependencies
 
+Use Node.js 22 (matching CI). For an isolated regression run use the
+[test guide](docs/testing.md) instead of configuring a personal checkout.
+
 ```bash
-npm install
+npm ci
 ```
 
 ### 2. Set environment variables
 
-Copy `.env.example` to `.env.local` and fill in:
+Create `.env.local` (which stays untracked) and fill in:
 
 ```
 BETTER_AUTH_SECRET=   # Random secret for better-auth
 BETTER_AUTH_URL=      # Base URL (e.g. http://localhost:3000)
+NEXT_PUBLIC_APP_URL=  # Public base URL (same local URL for development)
 RESEND_API_KEY=       # Optional; sends password recovery emails in production
 PASSWORD_RESET_EMAIL_FROM= # Optional; from address for password recovery emails
 ```
@@ -53,6 +57,9 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+`next dev` proxies local Cloudflare bindings with remote bindings disabled.
+Fresh D1 registration currently fails on a missing `user.banned` column;
+the regression suite uses seeded local credentials, not a schema workaround.
 
 ### 5. Connect your IdleMMO account
 
@@ -62,7 +69,7 @@ After registering, go to **Settings** and enter your IdleMMO API token and prima
 
 ## Cloudflare Migration
 
-The app runs on Cloudflare Workers/OpenNext with Cloudflare D1 as its database and an R2 bucket bound for future source/object storage.
+The app runs on Cloudflare Workers/OpenNext with D1 persistence and R2 snapshot archival.
 
 Current production URL:
 
@@ -138,6 +145,9 @@ Start with these docs when planning or iterating:
 |---|---|
 | Current product and architecture specs | `docs/iteration/project-specs.md` |
 | Improvement backlog | `docs/iteration/improvements.md` |
+| Baseline status and blockers | [Engineering tracker](docs/iteration/engineering-baseline.md) |
+| Regression commands and coverage | [Testing](docs/testing.md) |
+| Architecture decisions | [Decision index](docs/adr/README.md) |
 | Feature-to-file ownership | `docs/project-map.md` |
 | Database schema reference | `docs/database.md` |
 | Internal and IdleMMO API references | `docs/api/` |
@@ -154,6 +164,11 @@ Start with these docs when planning or iterating:
 ---
 
 ## Recent Changes
+
+### Engineering baseline
+
+- PRs exercise their checkout with local D1 and disposable accounts. Production smoke runs only after deployment.
+- The merged development proxy is enabled only during `next dev`; use Worker preview for the internal Durable Object.
 
 - **Sync regression repair**: Use Worker-compatible manual redirect handling; runtime exceptions no longer become misleading 504s and fabricated quota pauses. CI now runs unit tests and a native Worker catalog-sync workflow test before building.
 

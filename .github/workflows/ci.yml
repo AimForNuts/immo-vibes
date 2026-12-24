@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Type check
         run: npx tsc --noEmit
 
@@ -38,9 +41,9 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
-          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+          BETTER_AUTH_SECRET: ${{ github.event_name == 'push' && secrets.BETTER_AUTH_SECRET || 'build-only-local-placeholder-not-a-credential' }}
+          BETTER_AUTH_URL: ${{ github.event_name == 'push' && secrets.BETTER_AUTH_URL || 'http://127.0.0.1:3217' }}
+          NEXT_PUBLIC_APP_URL: ${{ github.event_name == 'push' && secrets.NEXT_PUBLIC_APP_URL || 'http://127.0.0.1:3217' }}
 
   migrate:
     name: Run DB migrations
@@ -100,13 +103,9 @@ jobs:
     # Playwright 1.58.2 supports Ubuntu 24.04; ubuntu-latest can select unsupported 26.04.
     runs-on: ubuntu-24.04
     needs: [build, migrate, deploy]
-    # On master push: run after deploy succeeds.
-    # On PRs: migrate and deploy are skipped, so run after build succeeds.
-    if: |
-      always() &&
-      needs.build.result == 'success' &&
-      (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') &&
-      (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.event_name == 'pull_request' || needs.deploy.result == 'success')
     timeout-minutes: 15
 
     steps:
@@ -125,17 +124,14 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
-      - name: Run smoke tests
+      - name: Test PR checkout with local Cloudflare bindings
+        if: github.event_name == 'pull_request'
+        run: npm run test:regression
+
+      - name: Check production after successful deployment
+        if: github.event_name == 'push' && needs.deploy.result == 'success'
         run: npx playwright test
         env:
           BASE_URL: https://immo-web-suite.void-presence.workers.dev
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-
-      - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7

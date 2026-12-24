@@ -60,7 +60,8 @@ Used by:
 
 ## Market Browser Tab Assignments
 
-The market browser groups these types into tabs. Defined in `lib/market-config.ts`.
+The earlier Category column is not the tab mapping. The market browser groups types using `lib/market-config.ts`.
+**All** searches by name; **Recently Added** filters by first-seen date (latest, 30 days or one year).
 The detail panel shows recipe info and material market prices for any item that has a recipe (regardless of tab).
 
 | Tab | Types | Notes |
@@ -72,11 +73,11 @@ The detail panel shows recipe info and material market prices for any item that 
 | **Collectables** | `COLLECTABLE` | |
 | **Merchants** | `BAIT`, `BLANK_SCROLL`, `EMPTY_CRYSTAL`, `METAMORPHITE`, `NAMESTONE`, `SKIN`, `VIAL` | |
 | **Event** | `SPECIAL` | |
-| **Recipes** | `RECIPE` | Split into two sub-tabs via `recipeSkill` query param: **Brewing** (`recipeSkill=Alchemy`) and **Forging** (`recipeSkill=Forge`) |
+| **Recipes** | `RECIPE` | `MarketBrowser.tsx` filters locally: All Recipes, Brewing (`Alchemy`) or Forging (`Forge`). |
 | **Legacy** | `GEMSTONE` + year-named `CAMPAIGN_ITEM` | Matches `GEMSTONE` or any `CAMPAIGN_ITEM` whose name contains a 4-digit year (regex `\d{4}`) |
 
 > To reorganise tabs, edit the `MARKET_TABS` array in `lib/market-config.ts`.
-> The `CAMPAIGN_ITEM` year-routing and `recipeSkill` sub-tab filtering are implemented in `app/api/market/route.ts`.
+> The route delegates campaign-year routing and optional server-side `recipeSkill` filtering to `lib/services/items.service.ts`.
 
 ---
 

@@ -1,5 +1,9 @@
 # Gear Comparison Calculator
 
+> Original design notes, not a current schema, API or UI contract. For current
+> behavior see [Gear](../app/(dashboard)/dashboard/gear/README.md), [D1](database.md),
+> [catalog sync](api/internal/sync-items.md) and [item tiers](game-mechanics/items.md).
+
 ## Overview
 
 A side-by-side gear set comparator. Users build two full gear sets, optionally tie them to a character (to factor in base stats), and save them as named presets. An admin-only sync endpoint keeps the local item catalog up to date from the IdleMMO API.
@@ -49,7 +53,7 @@ A "full set" = 5 armor slots + 1 weapon loadout (6 or 7 item slots depending on 
 | `name` | text | Preset name (e.g. "PvP build") |
 | `character_id` | text \| null | Hashed character ID to apply base stats |
 | `weapon_style` | text | `DUAL_DAGGER`, `SWORD_SHIELD`, `BOW` |
-| `slots` | jsonb | Map of slot key → `{ hashed_id, tier }` |
+| `slots` | text (JSON) | Map of slot key → `{ hashed_id, tier }` |
 | `created_at` | timestamp | |
 | `updated_at` | timestamp | |
 
@@ -58,9 +62,9 @@ A "full set" = 5 armor slots + 1 weapon loadout (6 or 7 item slots depending on 
 {
   "helmet":       { "hashed_id": "abc123", "tier": 2 },
   "chestplate":   { "hashed_id": "def456", "tier": 1 },
-  "greaves":      { "hashed_id": "ghi789", "tier": 0 },
+  "greaves":      { "hashed_id": "ghi789", "tier": 1 },
   "gauntlets":    { "hashed_id": "jkl012", "tier": 3 },
-  "boots":        { "hashed_id": "mno345", "tier": 0 },
+  "boots":        { "hashed_id": "mno345", "tier": 1 },
   "main_hand":    { "hashed_id": "pqr678", "tier": 2 },
   "off_hand":     { "hashed_id": "stu901", "tier": 1 }
 }
@@ -123,12 +127,12 @@ Admin role is set manually in the DB. Only the site owner needs it.
 - Search box filters local DB items by name (client-side or lightweight server query)
 - Filtered by slot type automatically (e.g., helmet slot only shows HELMETs)
 - Selecting an item triggers a fetch to `/api/idlemmo/item/{hashed_id}` which proxies to IdleMMO `/v1/item/{hashed_id}/inspect`
-- User selects tier (0 → max_tier); stats are scaled by `tier_modifiers`
+- User selects tier (1 → max_tier); stats are scaled by `tier_modifiers`
 - Shows item image, name, quality badge, and stat preview
 
 ### Stat Computation
 1. Fetch full item details via inspect endpoint for each selected item
-2. Apply tier modifier: `stat_value × tier_modifiers[tier]` (tier 0 = base, no modifier)
+2. Apply `Math.round(baseValue + (tier - 1) * addend)` per stat; a missing addend defaults to zero (`gear/lib/gear-stats.ts`, `applyTier`).
 3. Sum all stats across all slots in the set
 4. Optionally add character base stats (from `/v1/character/{id}/information`) to both sets
 5. Display side-by-side; highlight cells where one set wins (green) or loses (red)

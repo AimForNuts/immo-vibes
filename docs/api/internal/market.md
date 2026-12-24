@@ -56,6 +56,7 @@ GET /api/market?tab=recently_added&dateRange=1y&query=sword
 | `query` | string | Conditional | Name search substring. Required if `tab` is omitted or `"all"`. |
 | `page` | integer | No | Page number (default: `1`). |
 | `dateRange` | string | No | Only used with `tab=recently_added`. One of `latest` (default), `30d`, `1y`. |
+| `recipeSkill` | string | No | Optional exact skill filter for `tab=recipes`. The browser's recipe choices filter locally. |
 
 At least one of `tab` (non-`"all"`) or `query` must be provided.
 

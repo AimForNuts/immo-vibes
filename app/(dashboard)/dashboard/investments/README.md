@@ -23,4 +23,4 @@ Key exports:
 
 ## Related docs
 - `docs/project-map.md` — Investments section
-- `docs/database.md` — `priceTracker`, `market_price_history` tables
+- `docs/database.md` — D1 `price_tracker`, `market_price_history` tables

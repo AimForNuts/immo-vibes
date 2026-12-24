@@ -11,7 +11,7 @@ const authFile = path.join(__dirname, "../playwright/.auth/user.json");
  *   E2E_EMAIL    — username (the app uses "username" field, not email)
  *   E2E_PASSWORD — password
  */
-setup("authenticate", async ({ page }) => {
+setup("authenticate", async ({ page, baseURL }) => {
   const username = process.env.E2E_EMAIL;
   const password = process.env.E2E_PASSWORD;
 
@@ -21,6 +21,9 @@ setup("authenticate", async ({ page }) => {
     );
   }
 
+  // Keep heading assertions deterministic without changing account preferences.
+  if (!baseURL) throw new Error("BASE_URL is required for smoke authentication.");
+  await page.context().addCookies([{ name: "locale", value: "en", url: baseURL }]);
   await page.goto("/login");
 
   await page.fill("#username", username);

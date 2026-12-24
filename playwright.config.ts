@@ -13,6 +13,7 @@ config({ path: ".env.local" });
  */
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: "**/smoke.spec.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -21,13 +22,13 @@ export default defineConfig({
 
   use: {
     baseURL: process.env.BASE_URL ?? "http://localhost:3000",
-    trace: "on-first-retry",
+    trace: "off",
   },
 
   projects: [
     {
       name: "setup",
-      testMatch: /.*\.setup\.ts/,
+      testMatch: "**/auth.setup.ts",
     },
     {
       name: "chromium",
