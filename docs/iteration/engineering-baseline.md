@@ -49,9 +49,9 @@ this file records delivery status rather than duplicating it.
   lint, native workerd and build passed. Local regression passed 16 checks (one
   seed plus 15 local), with no skips or flakes. SQL verification passed 34 checks:
   32 executed against real local D1 and two checked the extracted source SQL.
-  The supplemental harness passed 11 tests: nine exercised real services/routes
-  over local D1, one exercised the real cron 401 gate, and one used Node's bundled
-  SQLite. The scenarios fully attempted 200 recipe rows over three stable pages,
+  The supplemental harness passed 11 tests: nine exercised real local D1 (eight
+  through real services/routes and one applying tracked migrations through the D1
+  binding), one exercised the real cron 401 gate, and one used Node's bundled SQLite. The scenarios fully attempted 200 recipe rows over three stable pages,
   manual `totalPages` stayed `[3,3,3]`, and only the 20 intentional failures
   remained for a bounded second run. QA made no live IdleMMO or production calls.
   It removed an inherited Cloudflare credential by name without reading/printing
