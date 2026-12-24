@@ -120,7 +120,8 @@ cannot extend the current run.
 The manual `POST /api/admin/sync-recipes` route reports `total` as the missing
 rows at call time and `totalPages` from the full RECIPE catalog page count, so
 `totalPages` stays stable as `NULL` values are resolved. `total === 0` keeps the
-existing skipped response.
+existing skipped response. Snapshot `<page>` path and metadata values refer to
+these stable catalog page numbers in both scheduled and manual syncs.
 
 ### 200 OK
 
