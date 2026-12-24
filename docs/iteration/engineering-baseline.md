@@ -19,7 +19,7 @@ this file records delivery status rather than duplicating it.
 | 0 — reproducible baseline | Complete | Fetched and fast-forward checked `origin/master` at `0251983fe48392521c8946959ee18099b8746029` (merged PR #183); rechecked before the candidate commit. Node 22.22.1, npm 11.1.0, Windows. Disposable clean checkout: `npm ci`, lint, TypeScript, build and workerd passed; 119 original unit tests passed. `npm ci` emitted a non-fatal Windows cleanup warning. |
 | 1 — documentation and ADRs | Complete | Reconciled setup, service/persistence, game mechanics, feature and backlog references. Added `docs/testing.md`, two ADRs and this tracker. No duplicate architecture/backlog manual added. New-document links and workflow YAML parsed successfully; merged through PR #184. |
 | 2 — regression safety | Complete | The phase 2 candidate passed lint and TypeScript, all 21 unit files / 134 tests (including 15 cron characterizations), all 15 Playwright checks, native workerd and build. Merged through PR #184; the PR #185 smoke-heading follow-up and production verification passed. |
-| 3 — TD-01 / P0-01 recipe pagination | Implementation validated; PR delivery pending | Branch `fix/recipe-sync-pagination`, base `c662248033597aa685f74e61aacabc540c024234`; backend commit integrated as `5e1f777`. Code Reviewer approved statically. QA passed 144 unit tests, 16 local regression checks, workerd, build, lint, TypeScript, 34 real local-D1 SQL assertions and 11 real-route/local-D1 checks. Final documentation-only commit review and guarded publication are next. |
+| 3 — TD-01 / P0-01 recipe pagination | Implementation validated; PR delivery pending | Branch `fix/recipe-sync-pagination`, base `c662248033597aa685f74e61aacabc540c024234`; backend commit integrated as `5e1f777`. Code Reviewer approved statically. QA passed 144 unit tests, 16 local regression checks, workerd, build, lint, TypeScript, 34 SQL checks and 11 supplemental harness tests (exact execution breakdown below). Final documentation-only commit review and guarded publication are next. |
 
 ## Active TD-01 task record
 
@@ -47,12 +47,17 @@ this file records delivery status rather than duplicating it.
 - **QA:** PASS on `5e1f777` in an isolated short-path worktree. Both focused
   suites passed 9/9 each; the full suite passed 22 files/144 tests. TypeScript,
   lint, native workerd and build passed. Local regression passed 16 checks (one
-  seed plus 15 local), with no skips or flakes. Real local-D1 verification passed
-  34 SQL assertions and 11 real-route/service assertions: 200 recipe rows were
-  fully attempted over three stable pages, manual `totalPages` stayed `[3,3,3]`,
-  and only the 20 intentional failures remained for a bounded second run. QA used
-  local/disposable resources only and made no live IdleMMO or production calls.
-  The unchanged UI button was not clicked, and real 429 waiting was not exercised.
+  seed plus 15 local), with no skips or flakes. SQL verification passed 34 checks:
+  32 executed against real local D1 and two checked the extracted source SQL.
+  The supplemental harness passed 11 tests: nine exercised real services/routes
+  over local D1, one exercised the real cron 401 gate, and one used Node's bundled
+  SQLite. The scenarios fully attempted 200 recipe rows over three stable pages,
+  manual `totalPages` stayed `[3,3,3]`, and only the 20 intentional failures
+  remained for a bounded second run. QA made no live IdleMMO or production calls.
+  It removed an inherited Cloudflare credential by name without reading/printing
+  it; one local-only, in-memory harness run used the inherited home before later
+  runs applied a disposable home. The unchanged UI button was not clicked, and
+  real 429 waiting was not exercised.
 - **Finding disposition:** snapshot page semantics are now explicit in the sync
   documentation. The optional no-op count optimization and pre-existing schedule
   comment were left unchanged to preserve the validated source diff and avoid
@@ -140,7 +145,7 @@ this file records delivery status rather than duplicating it.
 |---|---|---|
 | Fresh registration receives HTTP 422 because better-auth expects `user.banned`, absent from `d1/migrations/0013_auth.sql` | Reproducible registration/schema mismatch | Do not alter the schema in phases 0–2. Local test seeding is not a fix. Requires an independently reviewed append-only migration and auth verification in a later approved correction. |
 | Recipe OFFSET pagination skipped rows as successful writes shrank the query result | Synchronization completeness defect | TD-01 correction has passed independent static review and executable local-D1/route QA on `fix/recipe-sync-pagination`; await guarded PR delivery. Do not treat it as deployed until merged and verified. |
-| Corrected recipe SQL is mocked in committed route unit tests | A future query-only regression would not fail those unit tests | QA executed 34 real local-D1 SQL assertions and 11 real-route/service checks on the candidate. Add durable local-D1 SQL coverage as a separate non-blocking test improvement; no new harness is introduced by TD-01. |
+| Corrected recipe SQL is mocked in committed route unit tests | A future query-only regression would not fail those unit tests | QA passed 34 SQL checks (32 on real local D1, two source-SQL checks) and 11 supplemental harness tests with the execution breakdown above. Add durable local-D1 SQL coverage as a separate non-blocking test improvement; no new harness is introduced by TD-01. |
 | Cron counters can accompany `done`/HTTP 200 after failures | Operational semantics cannot be changed silently | Documented and characterized; define intended outcomes before any correction (TD-02 remains unapproved). |
 | `next dev` warns that internal Durable Objects are unavailable through its local proxy | Local D1 works, but this is not a live DO admission test | Keep fail-closed behavior. Native workerd tests cover the real coordinator; use Worker preview for that path. |
 | Existing OpenNext/Next middleware and logo aspect-ratio warnings | Non-blocking diagnostics during local runs | No visual/runtime changes approved; retain as observations. |
