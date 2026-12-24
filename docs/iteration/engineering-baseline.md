@@ -4,9 +4,9 @@
 change application behavior, business rules, visual appearance, API contracts or
 database semantics. Phase 3 correctness fixes require separate approval.
 
-**Active approval:** TD-01 / P0-01 only — correct scheduled and manual recipe
+**Completed approval:** TD-01 / P0-01 — correct scheduled and manual recipe
 sync pagination without changing quota, deadline, cancellation, retry or `NONE`
-sentinel semantics. TD-02 and unrelated refactoring are excluded.
+sentinel semantics. TD-02 and unrelated refactoring remain excluded.
 
 **Owner:** technical lead. Update this record with evidence, decisions, blockers
 and handoff state. `docs/testing.md` owns the durable test/coverage strategy;
@@ -19,9 +19,9 @@ this file records delivery status rather than duplicating it.
 | 0 — reproducible baseline | Complete | Fetched and fast-forward checked `origin/master` at `0251983fe48392521c8946959ee18099b8746029` (merged PR #183); rechecked before the candidate commit. Node 22.22.1, npm 11.1.0, Windows. Disposable clean checkout: `npm ci`, lint, TypeScript, build and workerd passed; 119 original unit tests passed. `npm ci` emitted a non-fatal Windows cleanup warning. |
 | 1 — documentation and ADRs | Complete | Reconciled setup, service/persistence, game mechanics, feature and backlog references. Added `docs/testing.md`, two ADRs and this tracker. No duplicate architecture/backlog manual added. New-document links and workflow YAML parsed successfully; merged through PR #184. |
 | 2 — regression safety | Complete | The phase 2 candidate passed lint and TypeScript, all 21 unit files / 134 tests (including 15 cron characterizations), all 15 Playwright checks, native workerd and build. Merged through PR #184; the PR #185 smoke-heading follow-up and production verification passed. |
-| 3 — TD-01 / P0-01 recipe pagination | Implementation validated; PR delivery pending | Branch `fix/recipe-sync-pagination`, base `c662248033597aa685f74e61aacabc540c024234`; backend commit integrated as `5e1f777`. Code Reviewer approved statically. QA passed 144 unit tests, 16 local regression checks, workerd, build, lint, TypeScript, 34 SQL checks and 11 supplemental harness tests (exact execution breakdown below). Final documentation-only commit review and guarded publication are next. |
+| 3 — TD-01 / P0-01 recipe pagination | Complete — merged, deployed and healthy | PR #186 merged as `b31c59b91044e0239aaf8baa0d9094ff582b4076`; `origin/master` matched. Master CI run `51597788175` passed build/tests, remote D1 migrations, Cloudflare deployment and 9/9 production smoke checks. Cloudflare version `7b4f5cf4-8cc9-4dee-ab5a-e8bb29cdd664`; read-only production `/` and `/login` returned HTTP 200. Prior independent review and local-D1/route QA evidence is below. |
 
-## Active TD-01 task record
+## TD-01 completion record
 
 - **Worktrees:** the lead integrates in `fix-recipe-sync-pagination`; Backend
   used `recipe-sync-pagination-backend`, and review/QA receive separate
@@ -51,7 +51,8 @@ this file records delivery status rather than duplicating it.
   32 executed against real local D1 and two checked the extracted source SQL.
   The supplemental harness passed 11 tests: nine exercised real local D1 (eight
   through real services/routes and one applying tracked migrations through the D1
-  binding), one exercised the real cron 401 gate, and one used Node's bundled SQLite. The scenarios fully attempted 200 recipe rows over three stable pages,
+  binding), one exercised the real cron 401 gate, and one used Node's bundled
+  SQLite. The scenarios fully attempted 200 recipe rows over three stable pages,
   manual `totalPages` stayed `[3,3,3]`, and only the 20 intentional failures
   remained for a bounded second run. QA made no live IdleMMO or production calls.
   It removed an inherited Cloudflare credential by name without reading/printing
@@ -63,11 +64,23 @@ this file records delivery status rather than duplicating it.
   comment were left unchanged to preserve the validated source diff and avoid
   unrelated scope. Route tests still mock the SQL service; durable local-D1 SQL
   automation remains a non-blocking coverage follow-up after executed QA proof.
-- **Next:** commit the documentation-only tracker/evidence update, obtain final
-  exact-HEAD review/QA confirmation, then use the guarded publisher.
-- **Delivery risk:** application source changes are not eligible for assumed
-  automatic merge. Use the guarded publisher and leave the PR open unless its
-  existing safeguards explicitly permit otherwise.
+- **Merge and deployment:** owner merged PR #186 on 2026-12-24 at 13:46:33 UTC.
+  The reviewed source HEAD was `5496a4b4d399adf6339797ba84af0f8f3636510b` and
+  the merge commit was `b31c59b91044e0239aaf8baa0d9094ff582b4076`. Master run
+  https://github.com/AimForNuts/immo-vibes/actions/runs/51597788175 completed
+  successfully: type/lint/unit/runtime/build in 1m50s, remote D1 migrations in
+  54s, Cloudflare deployment in 2m12s, and production smoke in 1m52s. The smoke
+  step ran against the production Worker and passed 9/9 checks in 14.3s.
+- **Production health:** deployment reported Cloudflare version
+  `7b4f5cf4-8cc9-4dee-ab5a-e8bb29cdd664` and the expected Monday item/recipe and
+  daily price cron schedules. Read-only `/` and `/login` requests returned HTTP
+  200 after deployment. No synchronization endpoint was called for verification.
+- **Verification boundary:** production smoke checks application health, not a
+  live recipe sync. No live IdleMMO synchronization or direct upstream verification
+  request was triggered; checks were limited to existing CI/CD smoke and read-only
+  application health. Real 429 waiting and the production recipe workflow remain
+  covered only by prior local/mock evidence.
+  TD-02 has not started.
 
 ## Completed specialist work — phases 0–2
 
@@ -144,13 +157,14 @@ this file records delivery status rather than duplicating it.
 | Item | Impact | Disposition |
 |---|---|---|
 | Fresh registration receives HTTP 422 because better-auth expects `user.banned`, absent from `d1/migrations/0013_auth.sql` | Reproducible registration/schema mismatch | Do not alter the schema in phases 0–2. Local test seeding is not a fix. Requires an independently reviewed append-only migration and auth verification in a later approved correction. |
-| Recipe OFFSET pagination skipped rows as successful writes shrank the query result | Synchronization completeness defect | TD-01 correction has passed independent static review and executable local-D1/route QA on `fix/recipe-sync-pagination`; await guarded PR delivery. Do not treat it as deployed until merged and verified. |
+| Recipe OFFSET pagination skipped rows as successful writes shrank the query result | Synchronization completeness defect | Resolved by PR #186 and deployed through merge `b31c59b91044e0239aaf8baa0d9094ff582b4076`; master CI/CD and production health checks passed. Production smoke did not invoke recipe synchronization. |
 | Corrected recipe SQL is mocked in committed route unit tests | A future query-only regression would not fail those unit tests | QA passed 34 SQL checks (32 on real local D1, two source-SQL checks) and 11 supplemental harness tests with the execution breakdown above. Add durable local-D1 SQL coverage as a separate non-blocking test improvement; no new harness is introduced by TD-01. |
 | Cron counters can accompany `done`/HTTP 200 after failures | Operational semantics cannot be changed silently | Documented and characterized; define intended outcomes before any correction (TD-02 remains unapproved). |
 | `next dev` warns that internal Durable Objects are unavailable through its local proxy | Local D1 works, but this is not a live DO admission test | Keep fail-closed behavior. Native workerd tests cover the real coordinator; use Worker preview for that path. |
-| Existing OpenNext/Next middleware and logo aspect-ratio warnings | Non-blocking diagnostics during local runs | No visual/runtime changes approved; retain as observations. |
+| Existing OpenNext/Next middleware and logo aspect-ratio warnings; generated-handler duplicate `options` and `punycode` diagnostics | Non-blocking diagnostics during local/deployment runs | TD-01 deployment and smoke passed with these warnings; retain as maintenance observations rather than expanding this correction. |
+| GitHub Actions Node.js 20 deprecation for `actions/checkout@v4` and `actions/setup-node@v4` | Actions are currently forced onto Node.js 24; no TD-01 failure | Observed as annotations in master run `51597788175`; address through normal workflow maintenance separately. |
 | Deep nested Windows worktrees | Wrangler local D1/WAL paths can exceed legacy path limits before browser startup | Use a short disposable checkout as documented in `docs/testing.md`, or Ubuntu CI. This is a test-environment constraint; do not change application or database path semantics. |
-| CI behavior on GitHub-hosted runners | Local Windows execution cannot prove GitHub Actions deployment behavior | Verify required PR checks after publication. Production deploy/smoke remains gated to master and is not run by this task. |
+| CI behavior on GitHub-hosted runners | Local Windows execution cannot prove GitHub Actions deployment behavior | Verified for TD-01 in master run `51597788175`: every required job and the post-deploy production smoke succeeded. Future changes retain the same gate. |
 
 ## Post-merge smoke follow-up
 
@@ -164,13 +178,13 @@ subsequently merged and its production verification passed.
 
 ## Delivery state
 
-- Working branch: `fix/recipe-sync-pagination`; Backend commit `028bbe7` was
-  integrated as `5e1f777` and passed independent QA. The pending final commit
-  updates only documentation and this evidence tracker.
-- TD-01 intentionally modifies the two recipe route handlers, item query service
-  and focused tests/documentation. No schema/migration or TD-02 files changed.
-- Delivery uses the guarded PR workflow only. Application source changes are not
-  eligible for assumed automatic merge; leave the PR subject to existing approval
-  safeguards. No direct merge, push bypass or deployment is authorized.
-- Final reviewed HEAD, PR URL and independent verdicts belong in the PR summary
-  and delivery handoff; this tracker does not embed a self-referential final SHA.
+- TD-01 source branch `fix/recipe-sync-pagination` was merged through PR #186.
+  Reviewed source HEAD: `5496a4b4d399adf6339797ba84af0f8f3636510b`; final master
+  merge: `b31c59b91044e0239aaf8baa0d9094ff582b4076`.
+- TD-01 modified only the two recipe route handlers, item query service and
+  focused tests/documentation. No schema/migration or TD-02 files changed.
+- The source PR required and received manual owner approval. The existing master
+  workflow performed remote migrations, deployment and production smoke; no
+  direct push, manual deployment or manual live synchronization was used.
+- This post-merge evidence update is a documentation-only follow-up. TD-01 is
+  complete; TD-02 and unrelated roadmap work have not started.
