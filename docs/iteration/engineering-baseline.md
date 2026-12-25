@@ -24,7 +24,7 @@ this file records delivery status rather than duplicating it.
 | 1 — documentation and ADRs | Complete | Reconciled setup, service/persistence, game mechanics, feature and backlog references. Added `docs/testing.md`, two ADRs and this tracker. No duplicate architecture/backlog manual added. New-document links and workflow YAML parsed successfully; merged through PR #184. |
 | 2 — regression safety | Complete | The phase 2 candidate passed lint and TypeScript, all 21 unit files / 134 tests (including 15 cron characterizations), all 15 Playwright checks, native workerd and build. Merged through PR #184; the PR #185 smoke-heading follow-up and production verification passed. |
 | 3 — TD-01 / P0-01 recipe pagination | Complete — merged, deployed and healthy | PR #186 merged as `b31c59b91044e0239aaf8baa0d9094ff582b4076`; `origin/master` matched. Master CI run `51597788175` passed build/tests, remote D1 migrations, Cloudflare deployment and 9/9 production smoke checks. Cloudflare version `7b4f5cf4-8cc9-4dee-ab5a-e8bb29cdd664`; read-only production `/` and `/login` returned HTTP 200. Prior independent review and local-D1/route QA evidence is below. |
-| 3 — TD-02 / P0-02 recipe outcomes | In progress — implementation integrated, validation active | Base `ece40c626bb610352b6d608dbaf7796198981bfb` matched fetched `origin/master`. Backend and both frontend commits are integrated. TypeScript/lint passed in each specialist worktree; ten focused browser scenarios plus seed were discovered but not executed because of the documented Windows path constraint. Full candidate checks and short-path QA are required before guarded publication. |
+| 3 — TD-02 / P0-02 recipe outcomes | In review — candidate validation passed | Base `ece40c626bb610352b6d608dbaf7796198981bfb` matched fetched `origin/master`. The integrated candidate passed 23 files/185 unit tests, TypeScript, full ESLint, native workerd and build. Ten focused browser scenarios plus seed are discovered but await short-path QA execution. Independent review and QA must approve the exact delivery HEAD before guarded publication. |
 
 ## TD-02 / P0-02 delivery and finding disposition
 
@@ -46,6 +46,10 @@ this file records delivery status rather than duplicating it.
   as `0ca5d02` and `6a3e0e3`. TypeScript, changed-file ESLint and diff checks passed.
   Ten focused scenarios plus seed were discovered, but zero browser scenarios
   executed in the deep Windows worktree. Short-path QA must establish execution.
+- **Candidate validation:** the lead actually passed the full 23-file/185-test
+  unit suite, TypeScript, full ESLint, native workerd and build after integrating
+  Backend and Frontend. Build reproduced only the known middleware deprecation
+  (#196). Browser execution remains a short-path QA gate; discovery is not a pass.
 - **Investigation baseline:** focused 21 tests, full 22-file/144-test unit suite,
   native workerd, lint and TypeScript passed before implementation. These are
   baseline results, not candidate validation.

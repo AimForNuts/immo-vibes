@@ -182,7 +182,7 @@ characterization tests and `docs/testing.md` before proposing a correction.
 |---|---|---|
 | P0 | Auth schema | Reconcile better-auth's expected `user.banned` and related plugin columns through a reviewed append-only migration; fresh registration currently fails. |
 | Done | Recipe sync | Correct OFFSET pagination over the shrinking missing-result set via stable RECIPE catalog page windows (TD-01). |
-| In progress | Recipe sync outcomes | TD-02 implements ADR-0003 with authoritative outcomes and compatible HTTP; non-recipe semantics are characterized separately in Issue #202. |
+| In review | Recipe sync outcomes | TD-02 implements ADR-0003 with authoritative outcomes and compatible HTTP; candidate unit/type/lint/workerd/build checks passed. Non-recipe semantics remain Issue #202. |
 | P1 | Frontend | Retry incomplete market loads and prevent character refresh failures from being announced as success. |
 | P1 | API contracts | Characterize malformed numeric parameters before standardizing parsing; preserve approved response contracts. |
 | P1 | Account admin | Characterize partial email/password update failure and error exposure before changing behavior. |
