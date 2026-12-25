@@ -6,6 +6,13 @@ import { RefreshCw, Sparkles, TrendingUp, BookOpen } from "lucide-react";
 import { AdminTable, type ColumnDef, type FilterDef } from "@/components/admin/AdminTable";
 import { SyncLog, type LogEntry } from "@/components/admin/SyncLog";
 import { MARKET_TABS } from "@/lib/market-config";
+import {
+  aggregateRecipeSyncPages,
+  RECIPE_SYNC_OUTCOMES,
+  type RecipeSyncCounters,
+  type RecipeSyncOutcome,
+  type RecipeSyncResult,
+} from "@/lib/domain/recipe-sync-outcome";
 import { cn } from "@/lib/utils";
 
 const ALL_TYPES = MARKET_TABS.flatMap((t) => t.types);
@@ -16,6 +23,20 @@ type ItemRow = {
   type: string;
   quality: string | null;
   syncedAt: string | null;
+};
+
+type CompletedRecipeSyncResponse = RecipeSyncResult & {
+  outcome: "success" | "partial_failure" | "failure";
+  total: number;
+  page: number;
+  totalPages: number;
+};
+
+type RecipeSyncControlResponse = RecipeSyncResult & {
+  outcome: "deferred" | "incomplete" | "cancelled";
+  reason: string;
+  deferred: boolean;
+  retryAfterMs: number | null;
 };
 
 const COLUMNS: ColumnDef<ItemRow>[] = [
@@ -49,16 +70,95 @@ const FILTERS: FilterDef[] = [
   },
 ];
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function isRetryDelay(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isRecipeSyncOutcome(value: unknown): value is RecipeSyncOutcome {
+  return typeof value === "string" && RECIPE_SYNC_OUTCOMES.includes(value as RecipeSyncOutcome);
+}
+
+function readRecipeSyncCounters(value: unknown): RecipeSyncCounters | null {
+  if (!isRecord(value)) return null;
+  if (!isNonNegativeInteger(value.populated) || !isNonNegativeInteger(value.noData) || !isNonNegativeInteger(value.errors)) {
+    return null;
+  }
+  return { populated: value.populated, noData: value.noData, errors: value.errors };
+}
+
+function isRecipeSyncResult(value: unknown): value is RecipeSyncResult & Record<string, unknown> {
+  if (!isRecord(value)) return false;
+  const counters = readRecipeSyncCounters(value);
+  if (!counters || !isRecipeSyncOutcome(value.outcome) || typeof value.noOp !== "boolean") return false;
+  const attempted = counters.populated + counters.noData + counters.errors;
+  const successful = counters.populated + counters.noData;
+  return value.attempted === attempted && value.successful === successful;
+}
+
+function isCompletedRecipeSyncResponse(value: unknown): value is CompletedRecipeSyncResponse {
+  if (!isRecord(value) || !isRecipeSyncResult(value)) return false;
+  const completedOutcome = value.outcome === "success" || value.outcome === "partial_failure" || value.outcome === "failure";
+  return completedOutcome
+    && isNonNegativeInteger(value.total)
+    && isNonNegativeInteger(value.page)
+    && value.page >= 1
+    && isNonNegativeInteger(value.totalPages)
+    && value.totalPages >= 1
+    && value.noOp === (value.attempted === 0);
+}
+
+function isRecipeSyncControlResponse(value: unknown): value is RecipeSyncControlResponse {
+  if (!isRecord(value) || !isRecipeSyncResult(value)) return false;
+  const controlOutcome = value.outcome === "deferred" || value.outcome === "incomplete" || value.outcome === "cancelled";
+  if (!controlOutcome || typeof value.reason !== "string" || value.reason.length === 0 || value.noOp) return false;
+  if (value.outcome === "deferred") {
+    return value.deferred === true && (value.retryAfterMs === null || isRetryDelay(value.retryAfterMs));
+  }
+  return value.deferred === false && value.retryAfterMs === null;
+}
+
+function formatRecipeSyncOutcome(outcome: RecipeSyncOutcome) {
+  return outcome.replace(/_/g, " ");
+}
+
+function formatRecipeSyncCounters(result: RecipeSyncResult) {
+  return `${result.attempted} attempted, ${result.successful} successful, ${result.errors} errors (${result.populated} populated, ${result.noData} no data)`;
+}
+
 let _logId = 0;
 
 export default function ItemsPage() {
   const [busy, setBusy]             = useState(false);
   const [logs, setLogs]             = useState<LogEntry[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [recipeSyncActive, setRecipeSyncActive] = useState(false);
   const cancelRef                   = useRef(false);
+  const recipeRetryStopRef          = useRef<(() => void) | null>(null);
 
   function addLog(msg: string, kind: LogEntry["kind"] = "info") {
     setLogs((prev) => [...prev, { id: _logId++, msg, kind }]);
+  }
+
+  function waitForRecipeRetry(waitMs: number) {
+    return new Promise<void>((resolve) => {
+      const timeout = window.setTimeout(() => {
+        recipeRetryStopRef.current = null;
+        resolve();
+      }, waitMs);
+      recipeRetryStopRef.current = () => {
+        window.clearTimeout(timeout);
+        recipeRetryStopRef.current = null;
+        resolve();
+      };
+    });
   }
 
   async function runPaginatedSync(
@@ -127,12 +227,122 @@ export default function ItemsPage() {
   }
 
   async function syncRecipes() {
-    setBusy(true); cancelRef.current = false; setLogs([]);
+    setBusy(true); setRecipeSyncActive(true); cancelRef.current = false; setLogs([]);
     addLog("Starting recipe sync…");
+    const attempts: RecipeSyncCounters[] = [];
+    let page = 1;
+    let totalPages = 1;
+    let finalControl: RecipeSyncControlResponse | null = null;
+    let requestFailed = false;
+
     try {
-      await runPaginatedSync("Recipes", (p) => `/api/admin/sync-recipes?page=${p}&pageSize=80`);
-      if (!cancelRef.current) addLog("Recipe sync complete", "success");
+      while (page <= totalPages && !cancelRef.current) {
+        let res: Response;
+        try {
+          res = await fetch(`/api/admin/sync-recipes?page=${page}&pageSize=80`, { method: "POST" });
+        } catch {
+          addLog(`Recipes page ${page} request failed; no later pages were requested.`, "error");
+          requestFailed = true;
+          break;
+        }
+
+        let data: unknown;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+
+        // Older recipe responses retain legacy 429 handling; non-recipe jobs use the untouched shared paginator.
+        if (res.status === 429 && isRecord(data) && data.outcome === undefined) {
+          const counters = readRecipeSyncCounters(data);
+          if (counters) attempts.push(counters);
+          const waitMs = isRetryDelay(data.retryAfterMs) ? data.retryAfterMs : 60_000;
+          addLog(`Recipes page ${page} rate limited — waiting ${Math.ceil(waitMs / 1000)}s…`, "info");
+          if (!cancelRef.current) await waitForRecipeRetry(waitMs);
+          continue;
+        }
+
+        if (res.status === 429) {
+          if (!isRecipeSyncControlResponse(data)) {
+            addLog(`Recipes page ${page} returned an invalid control response; no later pages were requested.`, "error");
+            requestFailed = true;
+            break;
+          }
+
+          attempts.push({ populated: data.populated, noData: data.noData, errors: data.errors });
+          if (data.outcome === "deferred") {
+            if (data.retryAfterMs !== null && !cancelRef.current) {
+              addLog(`Recipes page ${page} deferred — retrying in ${Math.ceil(data.retryAfterMs / 1000)}s…`, "info");
+              await waitForRecipeRetry(data.retryAfterMs);
+              if (cancelRef.current) finalControl = data;
+              continue;
+            }
+            finalControl = data;
+            addLog(`Recipes page ${page} deferred; no retry was requested.`, "cancel");
+            break;
+          }
+
+          finalControl = data;
+          addLog(
+            `Recipes page ${page} ${formatRecipeSyncOutcome(data.outcome)} (${data.reason.replace(/_/g, " ")}) — ${formatRecipeSyncCounters(data)}.`,
+            "error",
+          );
+          break;
+        }
+
+        if (!res.ok) {
+          addLog(`Recipes page ${page} failed (HTTP ${res.status}); no later pages were requested.`, "error");
+          requestFailed = true;
+          break;
+        }
+        if (!isCompletedRecipeSyncResponse(data)) {
+          addLog(`Recipes page ${page} returned an invalid completed response; no later pages were requested.`, "error");
+          requestFailed = true;
+          break;
+        }
+
+        attempts.push({ populated: data.populated, noData: data.noData, errors: data.errors });
+        totalPages = data.totalPages;
+        addLog(
+          `Recipes page ${page}/${totalPages} — ${formatRecipeSyncOutcome(data.outcome)}: ${formatRecipeSyncCounters(data)}.`,
+          data.outcome === "success" ? "success" : "error",
+        );
+        page++;
+      }
+
+      const aggregate = aggregateRecipeSyncPages(attempts);
+      const counters = formatRecipeSyncCounters(aggregate);
+      if (requestFailed) {
+        addLog(`Recipe sync stopped before completion — ${counters}.`, "error");
+      } else if (finalControl) {
+        if (finalControl.outcome === "deferred" && cancelRef.current) {
+          addLog(`Recipe sync stopped locally while deferred — ${counters}; no later pages were requested.`, "cancel");
+        } else {
+          addLog(
+            `Recipe sync ${formatRecipeSyncOutcome(finalControl.outcome)} (${finalControl.reason.replace(/_/g, " ")}) — ${counters}; no later pages were requested.`,
+            finalControl.outcome === "deferred" ? "cancel" : "error",
+          );
+        }
+      } else if (cancelRef.current) {
+        addLog(
+          `Recipe sync stopped locally — ${formatRecipeSyncOutcome(aggregate.outcome)}: ${counters}; no later pages were requested.`,
+          "cancel",
+        );
+      } else if (aggregate.outcome === "success") {
+        addLog(
+          aggregate.noOp
+            ? `Recipe sync complete — successful no-op: ${counters}.`
+            : `Recipe sync complete — success: ${counters}.`,
+          "success",
+        );
+      } else {
+        addLog(`Recipe sync finished with ${formatRecipeSyncOutcome(aggregate.outcome)} — ${counters}.`, "error");
+      }
+    } catch {
+      addLog("Recipe sync failed unexpectedly; no later pages were requested.", "error");
     } finally {
+      setRecipeSyncActive(false);
       setBusy(false);
     }
   }
@@ -140,8 +350,19 @@ export default function ItemsPage() {
   const headerContent = (
     <div className="flex items-center gap-2">
       {busy && (
-        <Button variant="outline" size="sm" className="h-8" onClick={() => { cancelRef.current = true; }}>
-          Cancel
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8"
+          onClick={() => {
+            cancelRef.current = true;
+            if (recipeSyncActive) {
+              recipeRetryStopRef.current?.();
+              addLog("Stop requested — the active server page may finish; no later pages will be requested.", "cancel");
+            }
+          }}
+        >
+          {recipeSyncActive ? "Stop after current page" : "Cancel"}
         </Button>
       )}
       <Button variant="outline" size="sm" disabled={busy} className="h-8 gap-1.5" onClick={syncStats}>
