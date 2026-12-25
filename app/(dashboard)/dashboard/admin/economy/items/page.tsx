@@ -350,6 +350,10 @@ export default function ItemsPage() {
           variant="outline"
           size="sm"
           className="h-8"
+          aria-label={recipeSyncActive ? "Stop after current page (local only)" : undefined}
+          title={recipeSyncActive
+            ? "Stop after current page (local only). The active server page may finish; no later pages will be requested."
+            : undefined}
           onClick={() => {
             cancelRef.current = true;
             if (recipeSyncActive) {
@@ -358,7 +362,7 @@ export default function ItemsPage() {
             }
           }}
         >
-          {recipeSyncActive ? "Stop after current page" : "Cancel"}
+          {recipeSyncActive ? "Stop" : "Cancel"}
         </Button>
       )}
       <Button variant="outline" size="sm" disabled={busy} className="h-8 gap-1.5" onClick={syncStats}>
