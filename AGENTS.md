@@ -79,6 +79,11 @@ git worktree remove ../immo_web_suite-<branch-name>
 
 # Documentation Policy — MANDATORY
 
+Every investigation finding must be resolved in the approved change, linked to an
+actionable GitHub Issue, or explicitly documented as an accepted limitation in
+`docs/iteration/engineering-baseline.md`. Findings must not be lost when a session
+or worktree closes.
+
 Keep these files current after every session that changes behaviour:
 - **AGENTS.md** — update when conventions, tools, or workflows change
 - **CLAUDE.md** — mirrors AGENTS.md via `@AGENTS.md`; add anything that only Claude needs to know
