@@ -2,7 +2,8 @@
 type FixtureEnv = { IDLEMMO_REQUESTS: unknown; UPSTREAM_OBSERVER?: { fetch(request: Request): Promise<Response> } };
 let environment: FixtureEnv;
 const savedItems = new Map<string, Record<string, unknown>>();
-const logs: Array<{ status: string }> = [];
+const recipeCatalog = new Map<string, string | null>();
+const logs: Array<Record<string, unknown>> = [];
 
 export function setFixtureEnv(env: FixtureEnv) { environment = env; }
 export function getCloudflareContext() { return { env: environment }; }
@@ -14,6 +15,37 @@ export const auth = { api: { getSession: async ({ headers }: { headers: Headers 
 export async function upsertCatalogItems(rows: Array<Record<string, unknown> & { hashedId: string }>) {
   for (const row of rows) savedItems.set(row.hashedId, row);
 }
-export async function recordSyncLog(log: { status: string }) { logs.push(log); }
+
+// Recipe sync persistence (in-memory D1 items stand-in).
+export function seedRecipeCatalog(ids: string[]) {
+  for (const id of ids) if (!recipeCatalog.has(id)) recipeCatalog.set(id, null);
+}
+export async function countItemsByType(type: string) {
+  return type === "RECIPE" ? recipeCatalog.size : 0;
+}
+export async function countMissingRecipeResults() {
+  let count = 0;
+  for (const value of recipeCatalog.values()) if (value === null) count++;
+  return count;
+}
+export async function getMissingRecipeResultItemIds(page: number, pageSize: number) {
+  const ids = [...recipeCatalog.keys()].sort();
+  const offset = (page - 1) * pageSize;
+  return ids
+    .slice(offset, offset + pageSize)
+    .filter((id) => recipeCatalog.get(id) === null)
+    .map((hashedId) => ({ hashedId }));
+}
+export async function updateRecipeResult(hashedId: string, resultId: string) {
+  recipeCatalog.set(hashedId, resultId);
+}
+
+export async function recordSyncLog(log: Record<string, unknown>) { logs.push(log); }
 export async function storeSyncSnapshotBestEffort() {}
-export function savedState() { return { items: [...savedItems.values()], logs }; }
+export function savedState() {
+  return {
+    items: [...savedItems.values()],
+    logs,
+    recipeResults: [...recipeCatalog.entries()].map(([hashedId, recipeResultHashedId]) => ({ hashedId, recipeResultHashedId })),
+  };
+}

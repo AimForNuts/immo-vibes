@@ -1,16 +1,25 @@
-import type { NextRequest} from "next/server";
+import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getSyncStateJob, upsertSyncStateJob } from "@/lib/services/sync-state.service";
 import { countItemsByType, getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/services/items.service";
 import { getFirstAdminIdleMMOToken } from "@/lib/services/auth-users.service";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
-import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
+import {
+  createIdleMmoSyncFetcher,
+  finalizeRecipeSyncInterruption,
+  IdleMmoSyncDeferred,
+} from "@/lib/services/idlemmo-sync.service";
+import {
+  classifyRecipeInspectPayload,
+  classifyRecipeSyncBatch,
+  recipeSyncLogStatus,
+} from "@/lib/domain/recipe-sync-outcome";
 
 export const maxDuration = 300;
 
-const BASE            = "https://api.idle-mmo.com";
-const PAGE_SIZE       = 80;
+const BASE              = "https://api.idle-mmo.com";
+const PAGE_SIZE         = 80;
 const NO_RECIPE_SENTINEL = "NONE";
 
 /** Returns true if the given date is today (UTC). */
@@ -33,7 +42,7 @@ function isToday(date: Date | null | undefined): boolean {
  * Gates on items sync having completed today. After the initial population run
  * this is effectively a no-op (all RECIPE items already have the field set).
  *
- * Runs Monday 01:00 UTC. Protected by CRON_SECRET.
+ * Runs Monday 02:00 UTC. Protected by CRON_SECRET.
  */
 export async function POST(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -87,7 +96,6 @@ export async function POST(request: NextRequest) {
     details: { source: "cron", pageSize: PAGE_SIZE },
   });
 
-
   const rateLimitedFetch = createIdleMmoSyncFetcher({
     token, signal: request.signal, job: "recipes", source: "cron",
   });
@@ -110,44 +118,68 @@ export async function POST(request: NextRequest) {
       try {
         const res = await rateLimitedFetch(`${BASE}/v1/item/${hashedId}/inspect`);
 
-        if (res.ok) {
-          const data = await res.json();
-          await storeSyncSnapshotBestEffort({
-            job: "recipes",
-            source: "cron",
-            page,
-            hashedId,
-            payload: data,
-            metadata: { statusCode: res.status },
-          });
-          const recipeResultHashedId = data.item?.recipe?.result?.hashed_item_id ?? null;
-
-          await updateRecipeResult(hashedId, recipeResultHashedId ?? NO_RECIPE_SENTINEL);
-
-          if (recipeResultHashedId) populated++; else noData++;
-        } else {
+        if (!res.ok) {
           console.error(`[cron/sync-recipes] ${hashedId}: HTTP ${res.status}`);
+          errors++;
+          continue;
+        }
+
+        const data = await res.json();
+        await storeSyncSnapshotBestEffort({
+          job: "recipes",
+          source: "cron",
+          page,
+          hashedId,
+          payload: data,
+          metadata: { statusCode: res.status },
+        });
+
+        const classification = classifyRecipeInspectPayload(data);
+        if (classification.kind === "populated") {
+          await updateRecipeResult(hashedId, classification.resultHashedId);
+          populated++;
+        } else if (classification.kind === "no_data") {
+          await updateRecipeResult(hashedId, NO_RECIPE_SENTINEL);
+          noData++;
+        } else {
+          console.error(`[cron/sync-recipes] ${hashedId}: malformed inspect payload`);
           errors++;
         }
       } catch (err) {
-        if (err instanceof IdleMmoSyncDeferred) return err.response;
+        if (err instanceof IdleMmoSyncDeferred) {
+          return finalizeRecipeSyncInterruption({ source: "cron", startedAt }, { populated, noData, errors }, err);
+        }
         console.error(`[cron/sync-recipes] ${hashedId}: error`, err);
         errors++;
       }
     }
   }
 
-  // Mark done
-  await upsertSyncStateJob({ job: "recipes", status: "done", startedAt, completedAt: new Date() });
-  await recordSyncLog({
+  const result    = classifyRecipeSyncBatch({ populated, noData, errors });
+  const logStatus = recipeSyncLogStatus(result.outcome, result.noOp);
+
+  // Cron sync_state is `done` only for a success (including a successful no-op).
+  await upsertSyncStateJob({
     job: "recipes",
-    status: errors > 0 ? "progress" : "success",
-    message:
-      errors > 0
-        ? `Cron recipe sync completed with ${errors} errors`
-        : "Cron recipe sync completed",
-    details: { source: "cron", populated, noData, errors, totalPages },
+    status: result.outcome === "success" ? "done" : "failed",
+    startedAt,
+    completedAt: new Date(),
   });
 
-  return NextResponse.json({ populated, noData, errors });
+  const message = result.noOp
+    ? "Cron recipe sync skipped: no missing recipe results"
+    : result.outcome === "success"
+      ? "Cron recipe sync completed"
+      : result.outcome === "partial_failure"
+        ? `Cron recipe sync completed with ${errors} errors`
+        : `Cron recipe sync failed: all ${errors} item(s) failed`;
+
+  await recordSyncLog({
+    job: "recipes",
+    status: logStatus,
+    message,
+    details: { source: "cron", ...result, totalPages },
+  });
+
+  return NextResponse.json({ ...result });
 }

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), log: vi.fn(), state: vi.fn() }));
 vi.mock("@/lib/idlemmo-rate-limit", () => ({
@@ -13,15 +13,23 @@ vi.mock("@/lib/services/sync-state.service", () => ({ upsertSyncStateJob: mocks.
 import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
 
 beforeEach(() => { vi.resetAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+async function capture(fetch: (url: string) => Promise<Response>) {
+  let deferred: IdleMmoSyncDeferred | undefined;
+  try { await fetch("https://api.idle-mmo.com/v1/item/a/inspect"); } catch (error) {
+    expect(error).toBeInstanceOf(IdleMmoSyncDeferred);
+    deferred = error as IdleMmoSyncDeferred;
+  }
+  return deferred;
+}
 
 it("stops a deferred cron batch and records progress instead of reporting success", async () => {
   mocks.fetch.mockResolvedValue(Response.json({}, { status: 429, headers: { "Retry-After": "60" } }));
   const fetch = createIdleMmoSyncFetcher({ token: "token", signal: new AbortController().signal, job: "prices", source: "cron" });
-  let deferred: IdleMmoSyncDeferred | undefined;
-  try { await fetch("https://api.idle-mmo.com/v1/item/a/market-history"); } catch (error) {
-    expect(error).toBeInstanceOf(IdleMmoSyncDeferred); deferred = error as IdleMmoSyncDeferred;
-  }
+  const deferred = await capture(fetch);
   expect(deferred?.response.status).toBe(429);
+  expect(deferred?.interruption).toBeUndefined();
   expect(await deferred?.response.json()).toMatchObject({ deferred: true, retryAfterMs: 60000 });
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
   expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ status: "progress", details: expect.objectContaining({ deferred: true }) }));
@@ -38,11 +46,62 @@ it("shares a batch deadline across item fetches and leaves ordinary upstream err
   expect(mocks.log).not.toHaveBeenCalled();
 });
 
-it("turns an aborted batch into a visible deferral without marking manual jobs as completed", async () => {
-  const controller = new AbortController(); controller.abort();
-  mocks.fetch.mockRejectedValue(new DOMException("Aborted", "AbortError"));
-  const fetch = createIdleMmoSyncFetcher({ token: "token", signal: controller.signal, job: "recipes", source: "admin" });
-  await expect(fetch("https://api.idle-mmo.com/v1/item/a/inspect")).rejects.toBeInstanceOf(IdleMmoSyncDeferred);
-  expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ source: "admin", deferred: true }) }));
-  expect(mocks.state).not.toHaveBeenCalled();
+describe("recipe-specific control interruptions", () => {
+  it("classifies a 429 shared admission as deferred with a retry window", async () => {
+    mocks.fetch.mockResolvedValue(Response.json({}, { status: 429, headers: { "Retry-After": "60" } }));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: new AbortController().signal, job: "recipes", source: "cron" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "deferred", reason: "shared_admission", deferred: true, retryAfterMs: 60000,
+    });
+    // The route owns the terminal log/state for recipe syncs.
+    expect(mocks.log).not.toHaveBeenCalled();
+    expect(mocks.state).not.toHaveBeenCalled();
+  });
+
+  it("classifies an upstream 504 as incomplete without a retry window", async () => {
+    mocks.fetch.mockResolvedValue(new Response(null, { status: 504 }));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: new AbortController().signal, job: "recipes", source: "admin" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "incomplete", reason: "upstream_timeout", deferred: false, retryAfterMs: null,
+    });
+    expect(mocks.log).not.toHaveBeenCalled();
+    expect(mocks.state).not.toHaveBeenCalled();
+  });
+
+  it("classifies a coordinator 499 as cancelled without a retry window", async () => {
+    mocks.fetch.mockResolvedValue(new Response(null, { status: 499 }));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: new AbortController().signal, job: "recipes", source: "admin" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "cancelled", reason: "coordinator_cancelled", deferred: false, retryAfterMs: null,
+    });
+    expect(mocks.log).not.toHaveBeenCalled();
+    expect(mocks.state).not.toHaveBeenCalled();
+  });
+
+  it("classifies a caller abort as cancelled without writing log or state", async () => {
+    const controller = new AbortController(); controller.abort();
+    mocks.fetch.mockRejectedValue(new DOMException("Aborted", "AbortError"));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: controller.signal, job: "recipes", source: "admin" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "cancelled", reason: "caller_abort", deferred: false, retryAfterMs: null,
+    });
+    expect(mocks.log).not.toHaveBeenCalled();
+    expect(mocks.state).not.toHaveBeenCalled();
+  });
+
+  it("classifies a batch deadline as incomplete without a retry window", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new DOMException("Timeout", "TimeoutError")));
+    mocks.fetch.mockRejectedValue(new DOMException("Aborted", "AbortError"));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: new AbortController().signal, job: "recipes", source: "cron" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "incomplete", reason: "batch_deadline", deferred: false, retryAfterMs: null,
+    });
+    expect(mocks.log).not.toHaveBeenCalled();
+    expect(mocks.state).not.toHaveBeenCalled();
+  });
 });

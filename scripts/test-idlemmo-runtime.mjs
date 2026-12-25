@@ -99,7 +99,47 @@ const config :Workerd.Config = (
   assert.equal(shared.status, 429, "Other syncs using the same key must respect the shared cooldown");
   assert.equal((await counts()).calls, beforeShared, "Deferred calls must not reach upstream");
   assert.equal((await sync("CAKE", "independent-key")).status, 200);
-  console.log("Worker runtime catalog sync passed: HTTP route -> API client -> durable coordinator -> upstream -> saved item and success log; redirect rejection, shared quota and independent keys passed.");
+
+  // ── Recipe sync: real route + coordinator + upstream fixture ──────────────
+  const recipeSync = (key = "runtime-key") => fetch(`${base}/api/admin/sync-recipes?page=1&pageSize=80`, {
+    method: "POST", headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000),
+  });
+  const seedRecipe = (ids) => fetch(`${base}/seed-recipe?ids=${encodeURIComponent(ids)}`);
+
+  // Success path: two recipe items resolve to a shared result and persist.
+  await seedRecipe("recipe-a,recipe-b");
+  const recipeOk = await recipeSync();
+  const recipeOkBody = await recipeOk.json();
+  assert.equal(recipeOk.status, 200, `Recipe sync must succeed in workerd: ${JSON.stringify(recipeOkBody)}\n${runtimeOutput}`);
+  assert.equal(recipeOkBody.outcome, "success");
+  assert.equal(recipeOkBody.populated, 2);
+  assert.equal(recipeOkBody.attempted, 2);
+  assert.equal(recipeOkBody.noOp, false);
+  const savedAfterRecipe = await (await fetch(`${base}/saved`)).json();
+  assert.equal(savedAfterRecipe.recipeResults.find((r) => r.hashedId === "recipe-a").recipeResultHashedId, "runtime-result");
+
+  // Shared-admission 429 → deferred with a real coordinator cooldown.
+  await seedRecipe("recipe-quota-a,recipe-quota-b");
+  const recipeDeferred = await recipeSync("recipe-quota-key");
+  assert.equal(recipeDeferred.status, 429, "Recipe sync must surface the shared 429");
+  const recipeDeferredBody = await recipeDeferred.json();
+  assert.equal(recipeDeferredBody.outcome, "deferred");
+  assert.equal(recipeDeferredBody.reason, "shared_admission");
+  assert.equal(recipeDeferredBody.deferred, true);
+  assert.ok(recipeDeferredBody.retryAfterMs >= 59000);
+  assert.equal(recipeDeferredBody.populated, 0, "Interruption must occur before any successful write");
+
+  // Upstream 504 → incomplete without a retry window.
+  await seedRecipe("recipe-timeout-a");
+  const recipeIncomplete = await recipeSync("timeout-key");
+  assert.equal(recipeIncomplete.status, 429, "Incomplete batches keep the HTTP 429 compatibility contract");
+  const recipeIncompleteBody = await recipeIncomplete.json();
+  assert.equal(recipeIncompleteBody.outcome, "incomplete");
+  assert.equal(recipeIncompleteBody.reason, "upstream_timeout");
+  assert.equal(recipeIncompleteBody.deferred, false);
+  assert.equal(recipeIncompleteBody.retryAfterMs, null);
+
+  console.log("Worker runtime sync passed: HTTP route -> API client -> durable coordinator -> upstream -> saved item and success log; redirect rejection, shared quota, independent keys, and recipe interruption classification (deferred/incomplete) passed.");
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
