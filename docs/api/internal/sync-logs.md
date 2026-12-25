@@ -79,7 +79,7 @@ fields in `details`:
 - `outcome`: `success`, `partial_failure`, `failure`, `deferred`, `incomplete`, or `cancelled`.
 - `populated`, `noData`, `errors`, `attempted`, `successful`, and `noOp` for the invocation/page.
 - Applicable interruption reason and retry information.
-- Existing source, user, and stable-catalog pagination fields.
+- Existing source/user fields and stable-catalog pagination fields where applicable.
 
 `success` with `noOp: true` uses lifecycle status `skipped`; partial failure and
 deferral use `progress`; total failure, incomplete execution, and cancellation use
