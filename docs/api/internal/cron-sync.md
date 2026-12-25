@@ -157,9 +157,11 @@ counter classifier, preserve completed counters/writes, and prevent further
 recipe requests. Control outcomes use `noOp: false`, even before the first
 attempt. No route-local retry or fabricated quota cooldown is added.
 
-Only a structurally valid RECIPE inspect response may populate a result or write
-`NONE`. Malformed successful payloads and persistence failures are retryable item
-errors. Historical `NONE` rows are unchanged. R2 snapshots remain best-effort.
+Only a structurally valid inspect response with `item.type === "RECIPE"`, an
+object `item.recipe`, and either explicit `result: null` or a result object with a
+non-blank string `hashed_item_id` may write `NONE` or populate a result. Malformed
+successful payloads and persistence failures are retryable item errors.
+Historical `NONE` rows are unchanged. R2 snapshots remain best-effort.
 
 HTTP-200 business failures are visible through D1/log outcomes but do not fail the
 Cloudflare scheduled invocation; this accepted limitation is tracked in Issue
@@ -184,6 +186,7 @@ When work runs:
   "noData": 8,
   "errors": 0,
   "attempted": 128,
+  "successful": 128,
   "outcome": "success",
   "noOp": false
 }

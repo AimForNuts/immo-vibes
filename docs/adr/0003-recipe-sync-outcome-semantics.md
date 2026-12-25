@@ -66,9 +66,11 @@ outcome, counters, `noOp`, and applicable interruption reason. Successful no-op
 uses a `skipped` lifecycle event with `outcome: "success"`; partial failure and
 deferral use `progress`; total failure, incomplete, and cancelled use `failed`.
 
-Only a structurally validated RECIPE inspect response may populate a result or
-write `NONE`. Malformed successful payloads are retryable item errors. Historical
-`NONE` rows are not changed by TD-02. R2 archival remains best-effort.
+Only a structurally validated inspect response with `item.type === "RECIPE"`, an
+object `item.recipe`, and either an explicit `result: null` or a result object with
+a non-blank string `hashed_item_id` may write `NONE` or populate a result.
+Malformed successful payloads are retryable item errors. Historical `NONE` rows
+are not changed by TD-02. R2 archival remains best-effort.
 
 ### Manual consumers and boundaries
 

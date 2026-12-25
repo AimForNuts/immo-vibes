@@ -77,7 +77,7 @@ Recipe terminal events retain the existing `started`, `progress`, `success`,
 fields in `details`:
 
 - `outcome`: `success`, `partial_failure`, `failure`, `deferred`, `incomplete`, or `cancelled`.
-- `populated`, `noData`, `errors`, `attempted`, and `noOp` for the invocation/page.
+- `populated`, `noData`, `errors`, `attempted`, `successful`, and `noOp` for the invocation/page.
 - Applicable interruption reason and retry information.
 - Existing source, user, and stable-catalog pagination fields.
 
