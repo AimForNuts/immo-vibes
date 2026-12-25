@@ -24,7 +24,7 @@ this file records delivery status rather than duplicating it.
 | 1 — documentation and ADRs | Complete | Reconciled setup, service/persistence, game mechanics, feature and backlog references. Added `docs/testing.md`, two ADRs and this tracker. No duplicate architecture/backlog manual added. New-document links and workflow YAML parsed successfully; merged through PR #184. |
 | 2 — regression safety | Complete | The phase 2 candidate passed lint and TypeScript, all 21 unit files / 134 tests (including 15 cron characterizations), all 15 Playwright checks, native workerd and build. Merged through PR #184; the PR #185 smoke-heading follow-up and production verification passed. |
 | 3 — TD-01 / P0-01 recipe pagination | Complete — merged, deployed and healthy | PR #186 merged as `b31c59b91044e0239aaf8baa0d9094ff582b4076`; `origin/master` matched. Master CI run `51597788175` passed build/tests, remote D1 migrations, Cloudflare deployment and 9/9 production smoke checks. Cloudflare version `7b4f5cf4-8cc9-4dee-ab5a-e8bb29cdd664`; read-only production `/` and `/login` returned HTTP 200. Prior independent review and local-D1/route QA evidence is below. |
-| 3 — TD-02 / P0-02 recipe outcomes | In progress — contract approved | Base `ece40c626bb610352b6d608dbaf7796198981bfb` matched fetched `origin/master`. Approved contract is in ADR-0003. Backend implementation is delegated; frontend follows the integrated backend. Independent review and QA are required on the final delivery HEAD before guarded publication. |
+| 3 — TD-02 / P0-02 recipe outcomes | In progress — backend integrated, frontend active | Base `ece40c626bb610352b6d608dbaf7796198981bfb` matched fetched `origin/master`. Backend passed 185 unit tests, TypeScript, ESLint and native workerd; its two commits are integrated. Frontend is implementing admin outcomes from that contract. Independent review and QA are required on the final delivery HEAD before guarded publication. |
 
 ## TD-02 / P0-02 delivery and finding disposition
 
@@ -33,9 +33,15 @@ this file records delivery status rather than duplicating it.
   aggregation/display. Preserve TD-01, quota, scheduling, auth, non-recipe jobs,
   schema, best-effort R2 and local-only manual Cancel.
 - **Owners/worktrees:** the lead integrates in `fix-recipe-sync-outcomes`;
-  Backend uses `fix/recipe-sync-outcomes-backend`. Frontend, independent review
-  and QA receive separate worktrees as their work starts. No worktree is shared.
+  Backend used `fix/recipe-sync-outcomes-backend`; Frontend uses
+  `fix/recipe-sync-outcomes-frontend` in an accessible nested worktree. Review and
+  QA receive separate worktrees as their work starts. No worktree is shared.
 - **Contract:** [ADR-0003](../adr/0003-recipe-sync-outcome-semantics.md).
+- **Backend integrated:** source commits `468329c` and `a9a67f4` were cherry-picked
+  as `b0181eb` and `e1dac62`. Backend actually passed 62 focused tests, the full
+  23-file/185-test unit suite, TypeScript, changed-file ESLint and native workerd.
+  Runtime covers real coordinator deferral/upstream 504; caller cancellation is
+  limited as documented in #191. Backend ran no build/browser regression.
 - **Investigation baseline:** focused 21 tests, full 22-file/144-test unit suite,
   native workerd, lint and TypeScript passed before implementation. These are
   baseline results, not candidate validation.
