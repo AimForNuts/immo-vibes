@@ -131,7 +131,10 @@ these stable catalog page numbers in both scheduled and manual syncs.
 Completed item batches retain HTTP 200, including partial and total business
 failure, so the manual caller can continue later stable catalog pages. Control
 interruptions retain HTTP 429. Manual outcomes describe only the requested page;
-cron outcomes describe the whole invocation. Manual routes never write
+cron outcomes describe the whole invocation. The admin action aggregates persisted
+attempt counters across pages/retries and counter-classifies only when processing
+completes; a final control interruption dominates, while a recovered deferral does
+not force the final outcome to remain deferred. Manual routes never write
 `sync_state`.
 
 For a fully attempted batch, `attempted = populated + noData + errors` and

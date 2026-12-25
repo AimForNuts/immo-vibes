@@ -74,9 +74,13 @@ are not changed by TD-02. R2 archival remains best-effort.
 
 ### Manual consumers and boundaries
 
-Manual API outcomes remain page-scoped. The admin UI aggregates pages, continues
-after completed per-page business failures, and retries only genuinely deferred
-outcomes. Partial or total failure cannot produce a green completion message.
+Manual API outcomes remain page-scoped. The admin UI aggregates persisted attempt
+counters across pages and retained partial writes, then counter-classifies the
+completed action; a final control interruption dominates instead. A deferred page
+that is retried and completes does not by itself force the final outcome to stay
+deferred. The UI continues after completed per-page business failures and retries
+only genuinely deferred outcomes. Partial or total failure cannot produce a green
+completion message.
 The existing Cancel control remains a local pagination stop and its wording must
 not imply active server cancellation. Sync Status displays structured outcomes
 while supporting historical rows without them.
