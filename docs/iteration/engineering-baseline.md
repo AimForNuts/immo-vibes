@@ -24,7 +24,7 @@ this file records delivery status rather than duplicating it.
 | 1 — documentation and ADRs | Complete | Reconciled setup, service/persistence, game mechanics, feature and backlog references. Added `docs/testing.md`, two ADRs and this tracker. No duplicate architecture/backlog manual added. New-document links and workflow YAML parsed successfully; merged through PR #184. |
 | 2 — regression safety | Complete | The phase 2 candidate passed lint and TypeScript, all 21 unit files / 134 tests (including 15 cron characterizations), all 15 Playwright checks, native workerd and build. Merged through PR #184; the PR #185 smoke-heading follow-up and production verification passed. |
 | 3 — TD-01 / P0-01 recipe pagination | Complete — merged, deployed and healthy | PR #186 merged as `b31c59b91044e0239aaf8baa0d9094ff582b4076`; `origin/master` matched. Master CI run `51597788175` passed build/tests, remote D1 migrations, Cloudflare deployment and 9/9 production smoke checks. Cloudflare version `7b4f5cf4-8cc9-4dee-ab5a-e8bb29cdd664`; read-only production `/` and `/login` returned HTTP 200. Prior independent review and local-D1/route QA evidence is below. |
-| 3 — TD-02 / P0-02 recipe outcomes | In review — candidate validation passed | Base `ece40c626bb610352b6d608dbaf7796198981bfb` matched fetched `origin/master`. The integrated candidate passed 23 files/185 unit tests, TypeScript, full ESLint, native workerd and build. Ten focused browser scenarios plus seed are discovered but await short-path QA execution. Independent review and QA must approve the exact delivery HEAD before guarded publication. |
+| 3 — TD-02 / P0-02 recipe outcomes | In correction — initial QA found mobile-shell boundary | Initial candidate `de20c80` passed unit/type/lint/workerd/build and independent static review. Clean-install QA executed 26 browser checks: 25 passed and the new 320px initial-bounds assertion failed. QA proved the overflow predates TD-02; shared shell work is excluded and tracked in #203. Local-stop usability correction and final re-review/re-run are required before publication. |
 
 ## TD-02 / P0-02 delivery and finding disposition
 
@@ -49,7 +49,13 @@ this file records delivery status rather than duplicating it.
 - **Candidate validation:** the lead actually passed the full 23-file/185-test
   unit suite, TypeScript, full ESLint, native workerd and build after integrating
   Backend and Frontend. Build reproduced only the known middleware deprecation
-  (#196). Browser execution remains a short-path QA gate; discovery is not a pass.
+  (#196).
+- **Initial independent QA on `de20c80`:** clean install, 185 unit tests,
+  TypeScript, ESLint, workerd and build passed. Browser regression executed fully:
+  25/26 passed with zero skips/flakes, including 9/10 focused scenarios. Only the
+  320px initial-bounds assertion failed (4/4 reproductions); QA verified the same
+  overflow with old Cancel and documented it in #203. No live/production effects.
+  Final QA must rerun after the scoped local-stop correction.
 - **Investigation baseline:** focused 21 tests, full 22-file/144-test unit suite,
   native workerd, lint and TypeScript passed before implementation. These are
   baseline results, not candidate validation.
@@ -77,6 +83,8 @@ this file records delivery status rather than duplicating it.
 | [#200](https://github.com/AimForNuts/immo-vibes/issues/200) | P0 | Reconcile better-auth registration schema; pre-existing registration blocker remains outside TD-02. |
 | [#201](https://github.com/AimForNuts/immo-vibes/issues/201) | P2 | Evaluate optional empty catalog-window optimization retained from TD-01; no correctness defect. |
 | [#202](https://github.com/AimForNuts/immo-vibes/issues/202) | P1 | Characterize non-recipe outcome semantics before any shared contract change; TD-02 must not alter those jobs. |
+| [#203](https://github.com/AimForNuts/immo-vibes/issues/203) | P2 | Fix pre-existing narrow-viewport dashboard/admin overflow found by QA; TD-02 keeps local Stop usable by normal scrolling and makes no shared shell change. |
+| [#204](https://github.com/AimForNuts/immo-vibes/issues/204) | P1 | Triage 60 pre-existing npm audit findings (including 6 critical) by runtime/development reachability; TD-02 changes no dependencies. |
 
 ### Accepted limitations and verification boundaries
 
@@ -98,6 +106,15 @@ this file records delivery status rather than duplicating it.
 - The earlier non-fatal Windows `npm ci` cleanup warning is accepted host noise
   unless it becomes reproducible and actionable; CI Actions, OpenNext/Next and
   logo warnings have separate issues above.
+- Narrow dashboard/admin overflow at 320px predates TD-02 and requires separate
+  shared-layout review (#203). TD-02 does not redesign the shell: concise local
+  Stop wording remains keyboard/screen-reader explicit and usable through normal
+  horizontal scrolling, with browser coverage at 320px.
+- Nested QA produced a Next.js two-lockfile/workspace-root warning that is an
+  artifact of the isolated checkout layout, not a candidate change; flat-checkout
+  CI remains required. QA's optional FreeBSD `sharp` pruning EPERM is non-blocking
+  host noise. Its 60 dependency-audit findings are actionable in #204, not an
+  accepted security limitation.
 
 ## TD-01 completion record
 
