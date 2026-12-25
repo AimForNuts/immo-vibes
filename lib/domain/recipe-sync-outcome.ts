@@ -106,6 +106,28 @@ export function recipeSyncLogStatus(
   }
 }
 
+/**
+ * Aggregates page-scoped counters for progressive manual sync UIs.
+ *
+ * Sums counters across pages (including counters retained on a recovered
+ * deferral) and re-classifies the combined batch. This is purely counter-based:
+ * a FINAL control outcome (deferred/incomplete/cancelled) is surfaced by the
+ * caller separately, so a deferred page that is later retried and completed
+ * does not force the aggregate to remain a control outcome.
+ *
+ * `failure` therefore means every aggregated attempt failed, and a mix of
+ * successes and errors is `partial_failure`.
+ */
+export function aggregateRecipeSyncPages(pages: readonly RecipeSyncCounters[]): RecipeSyncResult {
+  const counters: RecipeSyncCounters = { populated: 0, noData: 0, errors: 0 };
+  for (const page of pages) {
+    counters.populated += page.populated;
+    counters.noData += page.noData;
+    counters.errors += page.errors;
+  }
+  return classifyRecipeSyncBatch(counters);
+}
+
 export type RecipeInspectClassification =
   | { kind: "populated"; resultHashedId: string }
   | { kind: "no_data" }
@@ -115,18 +137,23 @@ export type RecipeInspectClassification =
  * Validates a successful `/v1/item/{id}/inspect` payload and classifies its
  * recipe result. See docs/api/items.md.
  *
- * - `populated` — `item.recipe.result.hashed_item_id` is a non-empty string.
+ * - `populated` — `item.type === "RECIPE"` and
+ *                 `item.recipe.result.hashed_item_id` is a non-empty string.
  * - `no_data`   — a structurally valid RECIPE inspect whose `item.recipe.result`
  *                 is explicitly `null` (no crafting output).
- * - `invalid`   — missing/malformed `item`/`recipe`/`result`, or a result ID
- *                 that is missing, empty, or not a string. These must be
- *                 retried, never persisted as `NONE`.
+ * - `invalid`   — a missing/wrong `item.type`, a missing/malformed
+ *                 `item`/`recipe`/`result`, or a result ID that is missing,
+ *                 whitespace-only, or not a string. These must be retried,
+ *                 never persisted as `NONE`.
+ *
+ * Valid result IDs are returned unchanged (not trimmed).
  */
 export function classifyRecipeInspectPayload(payload: unknown): RecipeInspectClassification {
   if (typeof payload !== "object" || payload === null) return { kind: "invalid" };
 
   const item = (payload as { item?: unknown }).item;
   if (typeof item !== "object" || item === null) return { kind: "invalid" };
+  if ((item as { type?: unknown }).type !== "RECIPE") return { kind: "invalid" };
 
   const recipe = (item as { recipe?: unknown }).recipe;
   if (typeof recipe !== "object" || recipe === null) return { kind: "invalid" };
@@ -136,22 +163,7 @@ export function classifyRecipeInspectPayload(payload: unknown): RecipeInspectCla
   if (typeof result !== "object" || result === null) return { kind: "invalid" };
 
   const hashedItemId = (result as { hashed_item_id?: unknown }).hashed_item_id;
-  if (typeof hashedItemId !== "string" || hashedItemId.length === 0) return { kind: "invalid" };
+  if (typeof hashedItemId !== "string" || hashedItemId.trim().length === 0) return { kind: "invalid" };
 
   return { kind: "populated", resultHashedId: hashedItemId };
-}
-
-/**
- * Aggregates page-scoped outcomes for progressive manual sync UIs. A terminal
- * control interruption dominates counter-classified outcomes; otherwise the
- * most severe completed outcome wins.
- */
-export function reduceRecipeSyncOutcomes(outcomes: readonly RecipeSyncOutcome[]): RecipeSyncOutcome {
-  if (outcomes.length === 0) return "success";
-  if (outcomes.includes("cancelled")) return "cancelled";
-  if (outcomes.includes("incomplete")) return "incomplete";
-  if (outcomes.includes("deferred")) return "deferred";
-  if (outcomes.includes("failure")) return "failure";
-  if (outcomes.includes("partial_failure")) return "partial_failure";
-  return "success";
 }

@@ -3,7 +3,8 @@ import type { NextRequest } from "next/server";
 
 // Admin recipe sync route tests. Verify the TD-02 outcome contract for
 // POST /api/admin/sync-recipes: stable-window pagination, page-scoped outcomes,
-// payload validation, counter ordering, and control-interruption classification.
+// payload validation (including item.type), counter ordering, and
+// control-interruption classification with noOp=false.
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   getSession: vi.fn(),
@@ -52,7 +53,7 @@ function makeRequest(query: string) {
 
 function inspect(resultHashedId: string | null) {
   return Response.json({
-    item: { recipe: { result: resultHashedId ? { hashed_item_id: resultHashedId } : null } },
+    item: { type: "RECIPE", recipe: { result: resultHashedId ? { hashed_item_id: resultHashedId } : null } },
   });
 }
 
@@ -167,7 +168,7 @@ describe("admin sync-recipes route", () => {
     mocks.countByType.mockResolvedValue(1);
     mocks.countMissing.mockResolvedValue(1);
     mocks.getMissing.mockResolvedValue([{ hashedId: "item-001" }]);
-    mocks.fetch.mockResolvedValue(Response.json({ item: null }));
+    mocks.fetch.mockResolvedValue(Response.json({ item: { type: "SWORD", recipe: { result: { hashed_item_id: "x" } } } }));
 
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(200);
@@ -178,7 +179,7 @@ describe("admin sync-recipes route", () => {
     expect(mocks.updateRecipe).not.toHaveBeenCalled();
   });
 
-  it("returns a classified deferral when the batch hits a 429", async () => {
+  it("returns a classified deferral with noOp=false and retry timing", async () => {
     mocks.getSession.mockResolvedValue(adminSession());
     mocks.countByType.mockResolvedValue(10);
     mocks.countMissing.mockResolvedValue(10);
@@ -187,17 +188,39 @@ describe("admin sync-recipes route", () => {
 
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("60");
     expect(await response.json()).toMatchObject({
       outcome: "deferred",
       reason: "shared_admission",
       deferred: true,
       retryAfterMs: 60000,
+      noOp: false,
     });
     expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({
       job: "recipes",
       status: "progress",
-      details: expect.objectContaining({ outcome: "deferred" }),
+      details: expect.objectContaining({ outcome: "deferred", noOp: false }),
     }));
+  });
+
+  it("classifies an upstream 504 before any write as incomplete with noOp=false and no retry timing", async () => {
+    mocks.getSession.mockResolvedValue(adminSession());
+    mocks.countByType.mockResolvedValue(1);
+    mocks.countMissing.mockResolvedValue(1);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "item-001" }]);
+    mocks.fetch.mockResolvedValue(new Response(null, { status: 504 }));
+
+    const response = await POST(makeRequest("page=1&pageSize=80"));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBeNull();
+    expect(await response.json()).toMatchObject({
+      outcome: "incomplete",
+      reason: "upstream_timeout",
+      deferred: false,
+      retryAfterMs: null,
+      noOp: false,
+    });
+    expect(mocks.updateRecipe).not.toHaveBeenCalled();
   });
 
   it("processes a sequential manual progression over stable catalog pages without skipping eligible IDs", async () => {

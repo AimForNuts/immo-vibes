@@ -105,3 +105,35 @@ describe("recipe-specific control interruptions", () => {
     expect(mocks.state).not.toHaveBeenCalled();
   });
 });
+
+describe("signal/response race precedence", () => {
+  it("classifies a caller abort that wins the race against a 429 as cancelled", async () => {
+    const controller = new AbortController(); controller.abort();
+    mocks.fetch.mockResolvedValue(Response.json({}, { status: 429, headers: { "Retry-After": "60" } }));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: controller.signal, job: "recipes", source: "cron" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "cancelled", reason: "caller_abort", deferred: false, retryAfterMs: null,
+    });
+  });
+
+  it("classifies a caller abort that wins the race against a 504 as cancelled", async () => {
+    const controller = new AbortController(); controller.abort();
+    mocks.fetch.mockResolvedValue(new Response(null, { status: 504 }));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: controller.signal, job: "recipes", source: "admin" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "cancelled", reason: "caller_abort", deferred: false, retryAfterMs: null,
+    });
+  });
+
+  it("classifies a batch deadline that wins the race against a 429 as incomplete, not deferred", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new DOMException("Timeout", "TimeoutError")));
+    mocks.fetch.mockResolvedValue(Response.json({}, { status: 429, headers: { "Retry-After": "60" } }));
+    const fetch = createIdleMmoSyncFetcher({ token: "token", signal: new AbortController().signal, job: "recipes", source: "cron" });
+    const deferred = await capture(fetch);
+    expect(deferred?.interruption).toMatchObject({
+      outcome: "incomplete", reason: "batch_deadline", deferred: false, retryAfterMs: null,
+    });
+  });
+});

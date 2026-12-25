@@ -4,8 +4,9 @@ import type { NextRequest } from "next/server";
 // Tests for the recipe cron route. These pin the TD-02 outcome contract for
 // POST /api/cron/sync-recipes: iteration stays bounded by the full RECIPE
 // catalog page count (stable page windows), successful payloads are validated
-// before persisting, counters increment only after persistence, and control
-// interruptions return HTTP 429 with authoritative outcome classification.
+// (including item.type) before persisting, counters increment only after
+// persistence, and control interruptions return HTTP 429 with authoritative
+// outcome classification and noOp=false.
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   token: vi.fn(),
@@ -66,7 +67,7 @@ function itemsDoneToday() {
 
 function inspect(resultHashedId: string | null) {
   return Response.json({
-    item: { recipe: { result: resultHashedId ? { hashed_item_id: resultHashedId } : null } },
+    item: { type: "RECIPE", recipe: { result: resultHashedId ? { hashed_item_id: resultHashedId } : null } },
   });
 }
 
@@ -233,7 +234,7 @@ describe("sync-recipes cron", () => {
   it("treats a malformed successful payload as a retryable error and does not write NONE", async () => {
     mocks.countByType.mockResolvedValue(1);
     mocks.getMissing.mockResolvedValue([{ hashedId: "recipe-1" }]);
-    mocks.fetch.mockResolvedValue(Response.json({ item: { recipe: { result: { hashed_item_id: "" } } } }));
+    mocks.fetch.mockResolvedValue(Response.json({ item: { type: "SWORD", recipe: { result: { hashed_item_id: "x" } } } }));
 
     const response = await POST(makeRequest(`Bearer ${SECRET}`));
     expect(response.status).toBe(200);
@@ -259,13 +260,14 @@ describe("sync-recipes cron", () => {
     expect(mocks.updateRecipe).toHaveBeenCalledWith("recipe-1", "result-1");
   });
 
-  it("returns a classified deferral when the batch hits a 429", async () => {
+  it("returns a classified deferral with noOp=false and a retry-after header", async () => {
     mocks.countByType.mockResolvedValue(1);
     mocks.getMissing.mockResolvedValue([{ hashedId: "recipe-1" }]);
     mocks.fetch.mockResolvedValue(Response.json({}, { status: 429, headers: { "Retry-After": "60" } }));
 
     const response = await POST(makeRequest(`Bearer ${SECRET}`));
     expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("60");
     expect(await response.json()).toMatchObject({
       outcome: "deferred",
       reason: "shared_admission",
@@ -276,13 +278,61 @@ describe("sync-recipes cron", () => {
       errors: 0,
       attempted: 0,
       successful: 0,
-      noOp: true,
+      noOp: false,
     });
     expect(mocks.upsertState).toHaveBeenCalledWith(expect.objectContaining({ job: "recipes", status: "failed" }));
     expect(mocks.log).toHaveBeenLastCalledWith(expect.objectContaining({
       job: "recipes",
       status: "progress",
-      details: expect.objectContaining({ outcome: "deferred", reason: "shared_admission" }),
+      details: expect.objectContaining({ outcome: "deferred", reason: "shared_admission", noOp: false }),
+    }));
+  });
+
+  it("classifies an upstream 504 before any write as incomplete with noOp=false and no retry timing", async () => {
+    mocks.countByType.mockResolvedValue(1);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "recipe-1" }]);
+    mocks.fetch.mockResolvedValue(new Response(null, { status: 504 }));
+
+    const response = await POST(makeRequest(`Bearer ${SECRET}`));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBeNull();
+    expect(await response.json()).toMatchObject({
+      outcome: "incomplete",
+      reason: "upstream_timeout",
+      deferred: false,
+      retryAfterMs: null,
+      populated: 0, noData: 0, errors: 0,
+      attempted: 0, successful: 0, noOp: false,
+    });
+    expect(mocks.updateRecipe).not.toHaveBeenCalled();
+    expect(mocks.log).toHaveBeenLastCalledWith(expect.objectContaining({
+      job: "recipes",
+      status: "failed",
+      details: expect.objectContaining({ outcome: "incomplete", noOp: false }),
+    }));
+  });
+
+  it("classifies a coordinator 499 before any write as cancelled with noOp=false and no retry timing", async () => {
+    mocks.countByType.mockResolvedValue(1);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "recipe-1" }]);
+    mocks.fetch.mockResolvedValue(new Response(null, { status: 499 }));
+
+    const response = await POST(makeRequest(`Bearer ${SECRET}`));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBeNull();
+    expect(await response.json()).toMatchObject({
+      outcome: "cancelled",
+      reason: "coordinator_cancelled",
+      deferred: false,
+      retryAfterMs: null,
+      populated: 0, noData: 0, errors: 0,
+      attempted: 0, successful: 0, noOp: false,
+    });
+    expect(mocks.updateRecipe).not.toHaveBeenCalled();
+    expect(mocks.log).toHaveBeenLastCalledWith(expect.objectContaining({
+      job: "recipes",
+      status: "failed",
+      details: expect.objectContaining({ outcome: "cancelled", noOp: false }),
     }));
   });
 

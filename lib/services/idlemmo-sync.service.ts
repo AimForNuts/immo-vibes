@@ -61,8 +61,7 @@ export async function deferIdleMmoSync(input: SyncContext, response: Response, d
 /**
  * Finalizes a recipe-sync control interruption once the route knows the batch
  * counters. Writes the terminal log (with outcome, counters, noOp and reason),
- * marks cron state `failed`, and returns the HTTP 429 compatibility response
- * with preserved rate-limit headers.
+ * marks cron state `failed`, and returns the HTTP 429 compatibility response.
  */
 export async function finalizeRecipeSyncInterruption(
   input: { source: "admin" | "cron"; userId?: string; startedAt?: Date },
@@ -73,7 +72,9 @@ export async function finalizeRecipeSyncInterruption(
   if (!interruption) return deferred.response;
 
   const { attempted, successful } = summarizeRecipeSyncCounters(counters);
-  const noOp = attempted === 0;
+  // Control outcomes preempt counter classification: an interrupted batch is
+  // never reported as a no-op, even when it stops before the first attempt.
+  const noOp = false;
   const logStatus = recipeSyncLogStatus(interruption.outcome, noOp);
 
   await recordSyncLog({
@@ -111,7 +112,12 @@ export async function finalizeRecipeSyncInterruption(
     },
     { status: 429 },
   );
-  forwardIdleMmoRateLimitHeaders(deferred.response, result);
+  // Only a shared-admission deferral carries retry timing. Incomplete/cancelled
+  // responses must not acquire a contradictory Retry-After (or rate-limit)
+  // header from finalization.
+  if (interruption.outcome === "deferred") {
+    forwardIdleMmoRateLimitHeaders(deferred.response, result);
+  }
   await deferred.response.body?.cancel();
   return result;
 }
@@ -122,7 +128,8 @@ export function createIdleMmoSyncFetcher(input: SyncContext & {
   signal: AbortSignal;
 }) {
   const startedAt = new Date();
-  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(240000)]);
+  const deadline = AbortSignal.timeout(240000);
+  const signal = AbortSignal.any([input.signal, deadline]);
   const recipe = input.job === "recipes";
 
   function interrupt(
@@ -162,6 +169,13 @@ export function createIdleMmoSyncFetcher(input: SyncContext & {
       throw new IdleMmoSyncDeferred(await deferIdleMmoSync({ ...input, startedAt }, response));
     }
 
+    // Control-signal precedence: a caller abort or batch deadline that wins the
+    // race against the upstream response classifies the batch accordingly, even
+    // when a 429/504 response arrived first. Shared-admission 429 => deferred
+    // only when no caller/deadline abort won.
+    if (input.signal.aborted) interrupt("cancelled", "caller_abort", response, null);
+    if (deadline.aborted) interrupt("incomplete", "batch_deadline", response, null);
+
     if (response.status === 429) {
       const retryAfterMs = Math.max(1000, Number(response.headers.get("retry-after")) * 1000 || 1000);
       interrupt("deferred", "shared_admission", response, retryAfterMs);
@@ -170,8 +184,6 @@ export function createIdleMmoSyncFetcher(input: SyncContext & {
       interrupt("incomplete", "upstream_timeout", response, null);
     }
     if (response.status === 499) {
-      if (input.signal.aborted) interrupt("cancelled", "caller_abort", response, null);
-      if (signal.aborted) interrupt("incomplete", "batch_deadline", response, null);
       interrupt("cancelled", "coordinator_cancelled", response, null);
     }
     return response;

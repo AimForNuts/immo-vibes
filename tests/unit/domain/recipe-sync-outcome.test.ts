@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  aggregateRecipeSyncPages,
   classifyRecipeInspectPayload,
   classifyRecipeSyncBatch,
   recipeSyncLogStatus,
-  reduceRecipeSyncOutcomes,
   summarizeRecipeSyncCounters,
 } from "@/lib/domain/recipe-sync-outcome";
 
@@ -81,15 +81,72 @@ describe("recipeSyncLogStatus", () => {
   });
 });
 
+describe("aggregateRecipeSyncPages", () => {
+  it("returns success/noOp for an empty page set", () => {
+    expect(aggregateRecipeSyncPages([])).toEqual({
+      populated: 0, noData: 0, errors: 0,
+      outcome: "success", attempted: 0, successful: 0, noOp: true,
+    });
+  });
+
+  it("returns success/noOp when every page was a no-op", () => {
+    expect(aggregateRecipeSyncPages([
+      { populated: 0, noData: 0, errors: 0 },
+      { populated: 0, noData: 0, errors: 0 },
+    ])).toMatchObject({ outcome: "success", attempted: 0, successful: 0, noOp: true });
+  });
+
+  it("classifies a failed page followed by a successful page as partial_failure", () => {
+    expect(aggregateRecipeSyncPages([
+      { populated: 0, noData: 0, errors: 1 },
+      { populated: 3, noData: 0, errors: 0 },
+    ])).toMatchObject({
+      outcome: "partial_failure", attempted: 4, successful: 3, noOp: false,
+    });
+  });
+
+  it("classifies all pages failing as failure", () => {
+    expect(aggregateRecipeSyncPages([
+      { populated: 0, noData: 0, errors: 2 },
+      { populated: 0, noData: 0, errors: 1 },
+    ])).toMatchObject({
+      outcome: "failure", attempted: 3, successful: 0, noOp: false,
+    });
+  });
+
+  it("sums retained counters from a recovered deferral without forcing a control outcome", () => {
+    // A page deferred after writing 2 rows is retried; its retained counters
+    // combine with the successful retry completion rather than forcing a
+    // deferred/incomplete aggregate.
+    expect(aggregateRecipeSyncPages([
+      { populated: 2, noData: 0, errors: 0 },
+      { populated: 1, noData: 1, errors: 0 },
+    ])).toMatchObject({
+      outcome: "success", attempted: 4, successful: 4, noOp: false,
+    });
+  });
+});
+
 describe("classifyRecipeInspectPayload", () => {
-  it("classifies a valid result with a non-empty string ID as populated", () => {
+  it("classifies a valid RECIPE result with a non-empty string ID as populated", () => {
     expect(classifyRecipeInspectPayload({
-      item: { recipe: { result: { hashed_item_id: "abc123" } } },
+      item: { type: "RECIPE", recipe: { result: { hashed_item_id: "abc123" } } },
     })).toEqual({ kind: "populated", resultHashedId: "abc123" });
   });
 
-  it("classifies an explicit null result as no_data", () => {
-    expect(classifyRecipeInspectPayload({ item: { recipe: { result: null } } })).toEqual({ kind: "no_data" });
+  it("classifies an explicit null result on a RECIPE item as no_data", () => {
+    expect(classifyRecipeInspectPayload({
+      item: { type: "RECIPE", recipe: { result: null } },
+    })).toEqual({ kind: "no_data" });
+  });
+
+  it("rejects a missing or wrong item.type as invalid", () => {
+    expect(classifyRecipeInspectPayload({
+      item: { recipe: { result: { hashed_item_id: "abc123" } } },
+    })).toEqual({ kind: "invalid" });
+    expect(classifyRecipeInspectPayload({
+      item: { type: "SWORD", recipe: { result: { hashed_item_id: "abc123" } } },
+    })).toEqual({ kind: "invalid" });
   });
 
   it("rejects malformed payloads rather than writing NONE", () => {
@@ -101,38 +158,25 @@ describe("classifyRecipeInspectPayload", () => {
       { item: null },
       { item: "nope" },
       { item: {} },
-      { item: { recipe: null } },
-      { item: { recipe: "nope" } },
-      { item: { recipe: {} } },
-      { item: { recipe: { result: "not-an-object" } } },
-      { item: { recipe: { result: {} } } },
-      { item: { recipe: { result: { hashed_item_id: "" } } } },
-      { item: { recipe: { result: { hashed_item_id: 42 } } } },
-      { item: { recipe: { result: { hashed_item_id: null } } } },
+      { item: { type: "RECIPE" } },
+      { item: { type: "RECIPE", recipe: null } },
+      { item: { type: "RECIPE", recipe: "nope" } },
+      { item: { type: "RECIPE", recipe: {} } },
+      { item: { type: "RECIPE", recipe: { result: "not-an-object" } } },
+      { item: { type: "RECIPE", recipe: { result: {} } } },
+      { item: { type: "RECIPE", recipe: { result: { hashed_item_id: "" } } } },
+      { item: { type: "RECIPE", recipe: { result: { hashed_item_id: "   " } } } },
+      { item: { type: "RECIPE", recipe: { result: { hashed_item_id: 42 } } } },
+      { item: { type: "RECIPE", recipe: { result: { hashed_item_id: null } } } },
     ];
     for (const payload of invalid) {
       expect(classifyRecipeInspectPayload(payload)).toEqual({ kind: "invalid" });
     }
   });
-});
 
-describe("reduceRecipeSyncOutcomes", () => {
-  it("returns success for an empty page set", () => {
-    expect(reduceRecipeSyncOutcomes([])).toBe("success");
-  });
-
-  it("returns success when every page succeeded", () => {
-    expect(reduceRecipeSyncOutcomes(["success", "success"])).toBe("success");
-  });
-
-  it("propagates the most severe completed outcome", () => {
-    expect(reduceRecipeSyncOutcomes(["success", "partial_failure"])).toBe("partial_failure");
-    expect(reduceRecipeSyncOutcomes(["partial_failure", "failure"])).toBe("failure");
-  });
-
-  it("lets terminal control interruptions dominate", () => {
-    expect(reduceRecipeSyncOutcomes(["failure", "deferred"])).toBe("deferred");
-    expect(reduceRecipeSyncOutcomes(["deferred", "incomplete"])).toBe("incomplete");
-    expect(reduceRecipeSyncOutcomes(["success", "cancelled"])).toBe("cancelled");
+  it("preserves a valid result ID unchanged", () => {
+    expect(classifyRecipeInspectPayload({
+      item: { type: "RECIPE", recipe: { result: { hashed_item_id: "  abc123  " } } },
+    })).toEqual({ kind: "populated", resultHashedId: "  abc123  " });
   });
 });

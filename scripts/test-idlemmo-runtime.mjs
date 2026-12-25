@@ -128,6 +128,7 @@ const config :Workerd.Config = (
   assert.equal(recipeDeferredBody.deferred, true);
   assert.ok(recipeDeferredBody.retryAfterMs >= 59000);
   assert.equal(recipeDeferredBody.populated, 0, "Interruption must occur before any successful write");
+  assert.equal(recipeDeferredBody.noOp, false, "Control outcomes must never report noOp=true");
 
   // Upstream 504 → incomplete without a retry window.
   await seedRecipe("recipe-timeout-a");
@@ -138,6 +139,16 @@ const config :Workerd.Config = (
   assert.equal(recipeIncompleteBody.reason, "upstream_timeout");
   assert.equal(recipeIncompleteBody.deferred, false);
   assert.equal(recipeIncompleteBody.retryAfterMs, null);
+  assert.equal(recipeIncompleteBody.noOp, false);
+
+  // NOTE: Real caller cancellation (AbortController on the outer HTTP fetch)
+  // during an in-flight recipe inspect is NOT exercised here. In the local
+  // `workerd serve` harness, aborting the client fetch does not abort the
+  // incoming Request.signal (verified with an abort listener: the signal never
+  // fires), so the coordinator never observes a cancellation and the sync
+  // completes normally. The caller-abort/batch-deadline/coordinator-499
+  // classification is covered deterministically in
+  // tests/unit/idlemmo/sync-admission.test.ts instead.
 
   console.log("Worker runtime sync passed: HTTP route -> API client -> durable coordinator -> upstream -> saved item and success log; redirect rejection, shared quota, independent keys, and recipe interruption classification (deferred/incomplete) passed.");
 } catch (error) {
