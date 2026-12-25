@@ -119,8 +119,10 @@ tracked in #191 and historical `NONE` investigation in #194.
 
 - Pure outcome classification and malformed-payload tests.
 - Cron/manual route response, log, state, persistence, and TD-01 pagination tests.
-- Interruption tests before/after partial writes, including real coordinator
-  behavior through native workerd without live IdleMMO or production resources.
+- Interruption tests before/after partial writes. Native workerd covers real
+  coordinator deferral/upstream 504 without live resources; caller abort/499 and
+  batch deadline use deterministic units because the local client disconnect does
+  not reach the incoming Worker signal (Issue #191).
 - Admin UI aggregation, continuation, retry/local-stop wording, and historical-log
   compatibility checks.
 - Full unit, TypeScript, ESLint, workerd, build, and proportionate local browser

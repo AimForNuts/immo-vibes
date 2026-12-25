@@ -77,7 +77,10 @@ this file records delivery status rather than duplicating it.
   database path semantics are unchanged.
 - No live IdleMMO synchronization, production quota consumption or production
   mutation is used for verification. Production recipe execution and real-time
-  quota waiting remain outside local/mock/workerd evidence.
+  quota waiting remain outside local/mock/workerd evidence. Native workerd covers
+  real coordinator deferral/upstream 504; its client disconnect does not propagate
+  to the incoming Worker `Request.signal`, so caller abort/coordinator 499/batch
+  deadline are unit-covered and disconnect-capable runtime coverage is #191.
 - The earlier non-fatal Windows `npm ci` cleanup warning is accepted host noise
   unless it becomes reproducible and actionable; CI Actions, OpenNext/Next and
   logo warnings have separate issues above.

@@ -127,8 +127,11 @@ success/error and total failure; malformed successful inspect payloads and D1
 persistence failures; correct HTTP/log/state outcomes; interruption before and
 after partial writes; shared-admission 429, batch deadline, upstream 504, caller
 abort and coordinator 499; and no requests after a control stop. Native workerd
-coverage exercises the real coordinator with isolated upstream fixtures rather
-than live waiting or production quota.
+coverage exercises real coordinator deferral and upstream 504 with isolated
+upstream fixtures rather than live waiting or production quota. The local client
+disconnect does not propagate to the incoming Worker signal, so caller abort,
+coordinator 499 and batch deadline use deterministic unit coverage; a suitable
+disconnect-capable runtime harness is tracked in Issue #191.
 
 Manual admin coverage aggregates page outcomes, continues stable later pages after
 business failures, retries only `deferred`, and keeps Cancel as a clearly labelled

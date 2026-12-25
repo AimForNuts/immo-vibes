@@ -498,9 +498,9 @@ smoke sets the production `BASE_URL`. See [testing](testing.md) for safety bound
 | `e2e/smoke.spec.ts` | Unauthenticated redirect plus status, route, main and heading assertions |
 | `tests/unit/cron/` | Current price/recipe cron outcomes, deferral and stable-window pagination |
 | `scripts/test-idlemmo-runtime.mjs` | Native workerd catalog-sync regression runner (`npm run test:runtime`); uses the deployment compatibility date |
-| `tests/runtime/idlemmo-sync.worker.ts` | HTTP entry into the actual manual catalog-sync route with a real coordinator/Durable Object |
-| `tests/runtime/idlemmo-sync-support.ts` | Isolated test auth, persistence and OpenNext-context boundaries |
-| `tests/runtime/idlemmo-origin.worker.ts` | Isolated upstream API fixture, including redirects and quota exhaustion |
+| `tests/runtime/idlemmo-sync.worker.ts` | HTTP entry into actual manual catalog/recipe routes with a real coordinator/Durable Object |
+| `tests/runtime/idlemmo-sync-support.ts` | Isolated test auth, catalog/recipe persistence and OpenNext-context boundaries |
+| `tests/runtime/idlemmo-origin.worker.ts` | Isolated upstream API fixture, including redirects, quota exhaustion, recipe results and upstream 504 |
 | `.github/workflows/ci.yml` | Lint, types, unit/runtime/build, PR-local browser regression, master migrations/deploy and post-deploy smoke |
 
 **Production smoke only** (already in GitHub repo): `E2E_EMAIL`, `E2E_PASSWORD`. PR-local regression uses generated credentials.
