@@ -109,8 +109,8 @@ latest revision has been executed; see the baseline tracker for dated evidence.
 | Dungeon difficulty | ✅ `tests/unit/dungeons/difficulty.test.ts` | — | ✅ efficiency update/reset | Full readiness and equipment interaction |
 | Guild proxy/activity | ✅ `tests/unit/idlemmo/guild-*.test.ts` | — | — | Browser behavior and account isolation |
 | Settings and locale | — | — | ◐ smoke | Preference and locale persistence; translation parity |
-| Recipe cron | ✅ pure outcomes plus `tests/unit/cron/sync-recipes.test.ts` | ◐ native coordinator interruption fixtures | — | TD-01/02 contracts; durable local-D1 SQL regression is Issue #189 |
-| Recipe sync admin route | ✅ `tests/unit/admin/sync-recipes.test.ts` | ◐ native coordinator interruption fixtures | ✅ focused admin outcome aggregation/retry/local-stop checks | Stable totalPages, page outcomes and continuation after business failure |
+| Recipe cron | ✅ `tests/unit/domain/recipe-sync-outcome.test.ts`, `tests/unit/cron/sync-recipes.test.ts` | ◐ native coordinator interruption fixtures | — | TD-01/02 contracts; durable local-D1 SQL regression is Issue #189 |
+| Recipe sync admin route | ✅ `tests/unit/admin/sync-recipes.test.ts` | ◐ native coordinator interruption fixtures | ✅ `e2e/recipe-sync-outcomes.spec.ts` | Stable totalPages, page outcomes and continuation after business failure |
 | Price cron | ✅ `tests/unit/cron/sync-prices.test.ts` | — | — | Local D1 outcome/recovery scenarios |
 | Catalog synchronization | ✅ `tests/unit/idlemmo/catalog-sync.test.ts` | ✅ `npm run test:runtime` | — | Keep runtime regression with transport changes |
 | Request coordination | ✅ `tests/unit/idlemmo/request-coordinator.test.ts` | ✅ native workerd | — | Preserve per-key quota and fail-closed behavior |

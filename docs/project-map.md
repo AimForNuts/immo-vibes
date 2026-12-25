@@ -497,7 +497,9 @@ smoke sets the production `BASE_URL`. See [testing](testing.md) for safety bound
 | `e2e/auth.setup.ts` | Smoke login fixture — saves session to `playwright/.auth/user.json`; CI uses it only post-deploy |
 | `e2e/smoke.spec.ts` | Unauthenticated redirect plus status, route, main and heading assertions |
 | `tests/unit/cron/` | Current price/recipe cron outcomes, deferral and stable-window pagination |
-| `scripts/test-idlemmo-runtime.mjs` | Native workerd catalog-sync regression runner (`npm run test:runtime`); uses the deployment compatibility date |
+| `tests/unit/domain/recipe-sync-outcome.test.ts` | Pure recipe outcome, page aggregation and inspect-payload validation scenarios |
+| `e2e/recipe-sync-outcomes.spec.ts` | Intercepted admin recipe aggregation, retry/local-stop and Sync Status outcome scenarios |
+| `scripts/test-idlemmo-runtime.mjs` | Native workerd catalog/recipe regression runner (`npm run test:runtime`); uses the deployment compatibility date |
 | `tests/runtime/idlemmo-sync.worker.ts` | HTTP entry into actual manual catalog/recipe routes with a real coordinator/Durable Object |
 | `tests/runtime/idlemmo-sync-support.ts` | Isolated test auth, catalog/recipe persistence and OpenNext-context boundaries |
 | `tests/runtime/idlemmo-origin.worker.ts` | Isolated upstream API fixture, including redirects, quota exhaustion, recipe results and upstream 504 |
