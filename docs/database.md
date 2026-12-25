@@ -143,7 +143,7 @@ Tracks progress of automated cron jobs and gates downstream syncs. This table no
 | Column | Type | Notes |
 |---|---|---|
 | `job` | text PK | `'items'` \| `'recipes'` \| `'inspect'` \| `'prices'` |
-| `status` | text | `'idle'` \| `'running'` \| `'done'` \| `'failed'` |
+| `status` | text | `'idle'` \| `'running'` \| `'done'` \| `'failed'`; recipe cron uses `done` only for success/successful no-op and `failed` for partial/total failure or interruption |
 | `current_type_index` | integer | Index into `IDLEMMO_ITEM_TYPES`; catalog cron saves the first unfinished type for retry/resume; also used by prices/inspect |
 | `current_page` | integer | Pagination within the active type — prices only |
 | `started_at` | timestamp | When the current run started |
@@ -164,7 +164,7 @@ Append-only event log for manual admin sync route and scheduled cron observabili
 | `job` | text | - | Sync job key, e.g. `items`, `inspect`, `prices`, `recipes`, `dungeons` |
 | `status` | text | - | `started`, `progress`, `success`, `failed`, or `skipped` |
 | `message` | text | - | Human-readable status summary |
-| `details` | text JSON | yes | Counts, paging info, error messages, or route-specific context |
+| `details` | text JSON | yes | Counts, paging info, error messages, or route-specific context; recipe terminal events include authoritative `outcome`, counters, `noOp`, and applicable interruption reason |
 | `user_id` | text | yes | Admin user who started the manual sync, or null for cron-generated events. No D1 foreign key to preserve append-only logs if a user is deleted |
 | `created_at` | timestamp | - | Event creation time |
 
@@ -176,6 +176,10 @@ Append-only event log for manual admin sync route and scheduled cron observabili
 **API route**: `GET /api/admin/sync-logs`
 **D1 migration**: `d1/migrations/0002_sync_job_logs.sql`
 **Binding**: `IMMO_SYNC_DB`
+
+Recipe outcomes use existing TEXT status values and JSON `details`; TD-02 requires
+no schema change or migration. Manual recipe outcomes remain page-scoped and do
+not write `sync_state`. Run correlation is tracked separately in Issue #193.
 
 ---
 

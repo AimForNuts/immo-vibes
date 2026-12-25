@@ -58,7 +58,7 @@ Manual admin sync routes and scheduled cron sync routes write lifecycle events:
 | `items` | `POST /api/admin/sync-items` | `started`, `success`, `failed`, `skipped` |
 | `inspect` | `POST /api/admin/sync-inspect` | `started`, `success`, `progress`, `skipped` |
 | `prices` | `POST /api/admin/sync-prices` | `started`, `success`, `progress`, `skipped` |
-| `recipes` | `POST /api/admin/sync-recipes` | `started`, `success`, `progress`, `skipped` |
+| `recipes` | `POST /api/admin/sync-recipes` | `started`, `success`, `progress`, `skipped`, `failed` |
 | `dungeons` | `POST /api/admin/sync-dungeons` | `started`, `success`, `failed` |
 | `items` | `POST /api/cron/sync-items` | `started`, `success`, `progress`, `failed` |
 | `prices` | `POST /api/cron/sync-prices` | `started`, `success`, `progress`, `skipped`, `failed` |
@@ -68,9 +68,36 @@ Manual admin sync routes and scheduled cron sync routes write lifecycle events:
 
 Cron-generated events include `details.source = "cron"`. Manual admin events include the admin `userId`.
 
-The logging helper catches insert failures and logs them server-side so a logging outage does not block the sync job itself.
+The logging helper catches insert failures and logs them server-side so a logging outage does not block the sync job itself. Missing terminal events remain an accepted best-effort limitation tracked in Issue [#192](https://github.com/AimForNuts/immo-vibes/issues/192).
 
+## Recipe outcome details
+
+Recipe terminal events retain the existing `started`, `progress`, `success`,
+`failed`, and `skipped` status vocabulary and add authoritative structured
+fields in `details`:
+
+- `outcome`: `success`, `partial_failure`, `failure`, `deferred`, `incomplete`, or `cancelled`.
+- `populated`, `noData`, `errors`, `attempted`, and `noOp` for the invocation/page.
+- Applicable interruption reason and retry information.
+- Existing source, user, and stable-catalog pagination fields.
+
+`success` with `noOp: true` uses lifecycle status `skipped`; partial failure and
+deferral use `progress`; total failure, incomplete execution, and cancellation use
+`failed`. Successful no-result `NONE` persistence is successful work, not a no-op.
+Consumers should use `details.outcome` when present and fall back to the legacy
+status/message for historical rows. Run IDs and persisted whole-manual-run
+correlation are intentionally outside this contract (Issue
+[#193](https://github.com/AimForNuts/immo-vibes/issues/193)).
 
 ## Shared API key deferrals
 
-A sync paused by shared admission records `status: "progress"`, a readable pause message, and details containing `deferred: true`, `retryAfterMs`, and `source`. Partial writes remain saved. A deferral stops that batch immediately and returns 429; cron state becomes failed rather than done. See `idlemmo-requests.md`. This event distinguishes quota waiting/deadlines from an ordinary item without data.
+Non-recipe syncs retain the legacy behavior: a batch paused by shared admission,
+deadline, cancellation, or upstream timeout records `status: "progress"`, details
+containing `deferred: true` and `retryAfterMs`, and returns 429; cron state becomes
+`failed`. Partial writes remain saved.
+
+Recipe sync instead reports `deferred`, `incomplete`, or `cancelled` as described
+above. Only shared-admission 429 is `deferred` with `deferred: true` and a retry
+delay. Batch/upstream timeout is `incomplete`, and caller abort/coordinator 499 is
+`cancelled`; both have `deferred: false` and `retryAfterMs: null`. All retain HTTP
+429 compatibility and stop further recipe requests. See [idlemmo-requests.md](idlemmo-requests.md).

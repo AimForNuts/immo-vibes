@@ -41,7 +41,8 @@ successful = populated + noData
 
 Successful persistence of a validated no-result `NONE` marker counts as
 successful work, not a no-op. Control outcomes take precedence over counter
-classification. Counters increment only after successful persistence.
+classification and use `noOp: false`, including interruption before the first
+attempt. Counters increment only after successful persistence.
 
 Shared-admission 429 means `deferred`, including queue-related admission
 failures. Batch deadline or upstream 504 means `incomplete`. Caller abort or

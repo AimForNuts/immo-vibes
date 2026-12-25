@@ -26,7 +26,9 @@ The raw token travels only in the internal request Authorization header and upst
 
 ## Batch syncs
 
-`lib/services/idlemmo-sync.service.ts` gives price, inspect, and recipe syncs one four-minute deadline per invocation and up to 65s shared admission per item. On deferred admission or upstream timeout, the batch stops, records a visible `progress` event with `deferred: true` and `retryAfterMs`, and returns 429. Completed row updates remain saved. Cron state is marked failed so it does not claim successful completion. Retry the affected batch after the reset; writes are idempotent.
+`lib/services/idlemmo-sync.service.ts` gives price, inspect, and recipe syncs one four-minute deadline per invocation and up to 65s shared admission per item. Price and inspect retain the legacy control-stop behavior: a visible `progress` event with `deferred: true` and `retryAfterMs`, HTTP 429, saved row updates, and failed cron state.
+
+Recipe sync uses the same admission and deadline without changing quota ownership. Shared-admission 429 is `deferred`; batch deadline/upstream 504 is `incomplete`; caller abort/coordinator 499 is `cancelled`. All preserve HTTP 429, retain completed writes/counters, and stop further recipe requests. Only deferred recipe outcomes carry `deferred: true` and a retry delay; incomplete/cancelled carry `deferred: false` and `retryAfterMs: null`. The recipe admin UI retries only deferred outcomes. No route-local quota counter, nested retry loop, or fabricated cooldown is introduced. See ADR-0003 and `api/internal/idlemmo-requests.md`.
 
 Cron catalog paging also uses shared admission, a four-minute deadline, and stops on deferral. `lib/services/item-catalog-sync.service.ts` retains already saved types and the first unfinished type cursor in existing `sync_state` fields; the next invocation resumes there. Ordinary proxy routes preserve structured quota errors as 429 so the browser can wait visibly.
 

@@ -23,7 +23,7 @@ Dedicated project specs and improvement backlog for planning future work.
 | Product/architecture specs | `docs/iteration/project-specs.md` |
 | Improvement backlog | `docs/iteration/improvements.md` |
 | Progress, evidence and blockers | `docs/iteration/engineering-baseline.md` |
-| Architecture decisions | `docs/adr/README.md` |
+| Architecture decisions | `docs/adr/README.md` (ADR-0003 owns recipe outcome semantics) |
 | Functional strategy and coverage map | `docs/testing.md` |
 
 **Use when**: planning feature iterations, onboarding to the product surface, choosing next improvements, or checking which docs need to be expanded.
@@ -125,14 +125,18 @@ Weekly cron that populates `recipeResultHashedId` for RECIPE-type items.
 | Cron route | `app/api/cron/sync-recipes/route.ts` |
 | Admin route | `app/api/admin/sync-recipes/route.ts` |
 | Service | `lib/services/items.service.ts` (`getMissingRecipeResultItemIds`, stable RECIPE catalog page windows) |
+| Outcome rules | `lib/domain/recipe-sync-outcome.ts` (authoritative counters/classification and manual page aggregation) |
+| Interruption boundary | `lib/services/idlemmo-sync.service.ts` (recipe-specific deferred/incomplete/cancelled mapping; non-recipe behavior unchanged) |
 | IdleMMO client | `lib/idlemmo.ts` → `inspectItem()` |
 
-**DB tables**: D1 `items` (write `recipeResultHashedId`), D1 `sync_state` (gates on items done, marks recipes done), D1 `sync_job_logs` (cron lifecycle events)
+**DB tables**: D1 `items` (write `recipeResultHashedId`), D1 `sync_state` (gates on items done, tracks recipe completion/failure), D1 `sync_job_logs` (cron lifecycle events)
 **External API**: `GET /v1/item/{hashedId}/inspect`
 **Schedule**: Monday 02:00 UTC (`0 2 * * 1`)
 **Docs**: `docs/database.md`, `docs/api/internal/cron-sync.md`
 
 Pagination: candidates are read in stable RECIPE catalog page windows ordered by `hashed_id`; `LIMIT/OFFSET` paginates the full catalog, then rows still missing `recipe_result_hashed_id` are filtered from that window. The cron loop is bounded by the catalog page count, and the admin route reports `totalPages` from the catalog so it stays stable as `NULL` values resolve.
+
+Outcomes: additive `outcome` is authoritative for recipe API/log consumers while HTTP 200/429 compatibility remains. Cron state is `done` only for success/successful no-op; partial/total failure and interruptions are `failed`. Validated `NONE` writes count as success, malformed successful payloads are retryable errors, and manual outcomes remain page-scoped. The admin Items page aggregates page outcomes and retries only deferred pages; Cancel remains a local pagination stop. See ADR-0003 and `docs/api/internal/cron-sync.md`.
 
 ---
 
@@ -425,7 +429,8 @@ Email/password auth via better-auth.
 | `lib/idlemmo.ts` | IdleMMO API client — all external API functions and interfaces |
 | `lib/idlemmo-rate-limit.ts` | Server transport to the per-key Durable Object; authenticated snapshot lookup and header forwarding |
 | `lib/idlemmo-request-coordinator.ts` | Durable Object: shared FIFO admission, persisted quota/cooldown, bounded upstream fetches, shared status |
-| `lib/services/idlemmo-sync.service.ts` | Bounded sync admission, structured deferral, and sync log/state reporting |
+| `lib/services/idlemmo-sync.service.ts` | Bounded sync admission, structured deferral, and sync log/state reporting; recipe-only interruption outcome policy |
+| `lib/domain/recipe-sync-outcome.ts` | Pure recipe counters, authoritative outcome classification and manual page aggregation |
 | `lib/hooks/use-idlemmo-status.ts` | Client subscription, key configuration, and authenticated shared status polling |
 | `lib/idlemmo-queue.ts` | Browser FIFO ordering, bounded 429 waiting, duplicate suppression, cancellation, and shared status subscription |
 | `components/idlemmo-rate-limit-indicator.tsx` | Dashboard shared API status, reset countdown, and Cancel this tab control |
