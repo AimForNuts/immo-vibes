@@ -32,12 +32,10 @@ type CompletedRecipeSyncResponse = RecipeSyncResult & {
   totalPages: number;
 };
 
-type RecipeSyncControlResponse = RecipeSyncResult & {
-  outcome: "deferred" | "incomplete" | "cancelled";
-  reason: string;
-  deferred: boolean;
-  retryAfterMs: number | null;
-};
+type RecipeSyncControlResponse = RecipeSyncResult & (
+  | { outcome: "deferred"; reason: string; deferred: true; retryAfterMs: number }
+  | { outcome: "incomplete" | "cancelled"; reason: string; deferred: false; retryAfterMs: null }
+);
 
 const COLUMNS: ColumnDef<ItemRow>[] = [
   { key: "name",    label: "Name",    render: (r) => <span className="font-medium">{r.name}</span> },
@@ -120,7 +118,7 @@ function isRecipeSyncControlResponse(value: unknown): value is RecipeSyncControl
   const controlOutcome = value.outcome === "deferred" || value.outcome === "incomplete" || value.outcome === "cancelled";
   if (!controlOutcome || typeof value.reason !== "string" || value.reason.length === 0 || value.noOp) return false;
   if (value.outcome === "deferred") {
-    return value.deferred === true && (value.retryAfterMs === null || isRetryDelay(value.retryAfterMs));
+    return value.deferred === true && isRetryDelay(value.retryAfterMs);
   }
   return value.deferred === false && value.retryAfterMs === null;
 }
@@ -253,8 +251,8 @@ export default function ItemsPage() {
           data = null;
         }
 
-        // Older recipe responses retain legacy 429 handling; non-recipe jobs use the untouched shared paginator.
-        if (res.status === 429 && isRecord(data) && data.outcome === undefined) {
+        // Only explicit legacy deferrals retain legacy 429 handling; the shared non-recipe paginator is unchanged.
+        if (res.status === 429 && isRecord(data) && data.outcome === undefined && data.deferred === true) {
           const counters = readRecipeSyncCounters(data);
           if (counters) attempts.push(counters);
           const waitMs = isRetryDelay(data.retryAfterMs) ? data.retryAfterMs : 60_000;
@@ -272,14 +270,14 @@ export default function ItemsPage() {
 
           attempts.push({ populated: data.populated, noData: data.noData, errors: data.errors });
           if (data.outcome === "deferred") {
-            if (data.retryAfterMs !== null && !cancelRef.current) {
+            if (!cancelRef.current) {
               addLog(`Recipes page ${page} deferred — retrying in ${Math.ceil(data.retryAfterMs / 1000)}s…`, "info");
               await waitForRecipeRetry(data.retryAfterMs);
               if (cancelRef.current) finalControl = data;
               continue;
             }
             finalControl = data;
-            addLog(`Recipes page ${page} deferred; no retry was requested.`, "cancel");
+            addLog(`Recipes page ${page} deferred; retry stopped locally.`, "cancel");
             break;
           }
 
@@ -315,15 +313,13 @@ export default function ItemsPage() {
       const counters = formatRecipeSyncCounters(aggregate);
       if (requestFailed) {
         addLog(`Recipe sync stopped before completion — ${counters}.`, "error");
+      } else if (finalControl?.outcome === "deferred") {
+        addLog(`Recipe sync stopped locally while deferred — ${counters}; no later pages were requested.`, "cancel");
       } else if (finalControl) {
-        if (finalControl.outcome === "deferred" && cancelRef.current) {
-          addLog(`Recipe sync stopped locally while deferred — ${counters}; no later pages were requested.`, "cancel");
-        } else {
-          addLog(
-            `Recipe sync ${formatRecipeSyncOutcome(finalControl.outcome)} (${finalControl.reason.replace(/_/g, " ")}) — ${counters}; no later pages were requested.`,
-            finalControl.outcome === "deferred" ? "cancel" : "error",
-          );
-        }
+        addLog(
+          `Recipe sync ${formatRecipeSyncOutcome(finalControl.outcome)} (${finalControl.reason.replace(/_/g, " ")}) — ${counters}; no later pages were requested.`,
+          "error",
+        );
       } else if (cancelRef.current) {
         addLog(
           `Recipe sync stopped locally — ${formatRecipeSyncOutcome(aggregate.outcome)}: ${counters}; no later pages were requested.`,
@@ -348,7 +344,7 @@ export default function ItemsPage() {
   }
 
   const headerContent = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2">
       {busy && (
         <Button
           variant="outline"

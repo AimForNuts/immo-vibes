@@ -37,6 +37,7 @@ function controlPage(
   const populated = options.populated ?? 0;
   const noData = options.noData ?? 0;
   const errors = options.errors ?? 0;
+  const retryAfterMs = options.retryAfterMs === undefined ? 5 : options.retryAfterMs;
   return {
     populated,
     noData,
@@ -51,7 +52,7 @@ function controlPage(
         ? "upstream_timeout"
         : "coordinator_cancelled",
     deferred: outcome === "deferred",
-    retryAfterMs: outcome === "deferred" ? options.retryAfterMs ?? 5 : null,
+    retryAfterMs: outcome === "deferred" ? retryAfterMs : null,
   };
 }
 
@@ -163,7 +164,30 @@ for (const outcome of ["incomplete", "cancelled"] as const) {
   });
 }
 
-test("local stop prevents later pages without claiming server cancellation", async ({ page }) => {
+const invalidControlResponses = [
+  { name: "deferred response without retry timing", body: controlPage("deferred", { retryAfterMs: null }) },
+  { name: "outcome-less non-deferral", body: { deferred: false, retryAfterMs: null } },
+];
+
+for (const { name, body } of invalidControlResponses) {
+  test(`${name} is rejected without automatic retry`, async ({ page }) => {
+    const requestedPages: number[] = [];
+    await page.route(/\/api\/admin\/sync-recipes\?/, async (route) => {
+      requestedPages.push(Number(new URL(route.request().url()).searchParams.get("page")));
+      await route.fulfill({ status: 429, json: body });
+    });
+
+    await openItems(page);
+    await page.getByRole("button", { name: "Sync Recipes", exact: true }).click();
+
+    await expect(page.getByText(/Recipes page 1 returned an invalid control response/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sync Recipes", exact: true })).toBeEnabled();
+    await expect(page.getByText(/Recipe sync complete/)).toHaveCount(0);
+    expect(requestedPages).toEqual([1]);
+  });
+}
+
+test("local stop on mobile prevents later pages without claiming server cancellation", async ({ page }) => {
   const requestedPages: number[] = [];
   let notifyStarted!: () => void;
   const started = new Promise<void>((resolve) => { notifyStarted = resolve; });
@@ -177,11 +201,18 @@ test("local stop prevents later pages without claiming server cancellation", asy
     await route.fulfill({ json: completedPage({ totalPages: 3, populated: 1 }) });
   });
 
+  await page.setViewportSize({ width: 320, height: 640 });
   await openItems(page);
   try {
     await page.getByRole("button", { name: "Sync Recipes", exact: true }).click();
     await started;
-    await page.getByRole("button", { name: "Stop after current page", exact: true }).click();
+    const stopButton = page.getByRole("button", { name: "Stop after current page", exact: true });
+    await expect(stopButton).toBeVisible();
+    const stopBounds = await stopButton.boundingBox();
+    if (!stopBounds) throw new Error("Stop control has no layout bounds");
+    expect(stopBounds.x).toBeGreaterThanOrEqual(0);
+    expect(stopBounds.x + stopBounds.width).toBeLessThanOrEqual(320);
+    await stopButton.click();
     await expect(page.getByText(/Stop requested — the active server page may finish; no later pages will be requested/)).toBeVisible();
 
     releaseRequest();
