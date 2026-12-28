@@ -136,7 +136,8 @@ disconnect-capable runtime harness is tracked in Issue #191.
 Manual admin coverage aggregates page outcomes, continues stable later pages after
 business failures, retries only `deferred`, and keeps Cancel as a clearly labelled
 local pagination stop. At 320px, the test brings the accessible local Stop into
-view through normal scrolling before asserting activation; pre-existing dashboard
+view through normal scrolling (tolerating sub-pixel font-rendering rounding)
+before asserting activation; pre-existing dashboard
 shell overflow is tracked separately in Issue #203 rather than hidden or fixed by
 a TD-02 layout change. Sync Status covers structured outcomes and historical rows
 without `details.outcome`. Existing price/inspect/catalog tests remain required
