@@ -21,7 +21,7 @@ Priority labels:
 | Done | Auth | Password recovery uses better-auth reset tokens and optional Resend delivery. | See `lib/auth.ts`, `lib/services/password-reset-email.ts` and the recovery forms. |
 | P1 | Validation | Audit route handlers for consistent boundary validation. | Reuse `lib/validation/api.ts` or an equivalent; Zod is not a direct application dependency. |
 | Done | Tests | Cover market price fallback/cache behavior and gear stat tier calculations. | `tests/unit/market/price-route.test.ts` and `tests/unit/gear/gear-stats.test.ts`. |
-| Partial | Observability | Extend existing `sync_job_logs` with run IDs, counters and recovery semantics where needed. | Logs already exist; job failure/success reporting remains a separately approved correction. |
+| Partial | Observability | Extend existing `sync_job_logs` with run IDs, counters and recovery semantics where needed. | TD-02 adds recipe outcome/counter details. Run correlation, stale-running recovery and terminal-log durability are tracked in Issues #193, #188 and #192. |
 | P2 | i18n | Add a translation completeness check for `messages/en.json` and `messages/pt.json`. | Prevents missing UI copy as features expand. |
 | P2 | Docs | Add short README files for Forge Planner, Dashboard Home, Settings, and Characters to match existing feature READMEs. | Several major areas have docs, but not all feature folders do. |
 
@@ -182,7 +182,7 @@ characterization tests and `docs/testing.md` before proposing a correction.
 |---|---|---|
 | P0 | Auth schema | Reconcile better-auth's expected `user.banned` and related plugin columns through a reviewed append-only migration; fresh registration currently fails. |
 | Done | Recipe sync | Correct OFFSET pagination over the shrinking missing-result set via stable RECIPE catalog page windows (TD-01). |
-| P0 | Sync outcomes | Distinguish no data, upstream failures and partial writes before changing status/log/HTTP behavior. |
+| In final review | Recipe sync outcomes | TD-02 implements ADR-0003; initial QA passed unit/type/lint/workerd/build and 25/26 browser checks. Scoped mobile local-stop usability is integrated; pre-existing shell overflow is Issue #203. |
 | P1 | Frontend | Retry incomplete market loads and prevent character refresh failures from being announced as success. |
 | P1 | API contracts | Characterize malformed numeric parameters before standardizing parsing; preserve approved response contracts. |
 | P1 | Account admin | Characterize partial email/password update failure and error exposure before changing behavior. |

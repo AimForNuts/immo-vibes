@@ -33,6 +33,14 @@ Character information/effects/raw, pet synchronization, and dungeon proxy routes
 
 ## Sync deferrals
 
-Price, inspect, and recipe sync routes use `lib/services/idlemmo-sync.service.ts`. On admission exhaustion, cancellation/deadline, or upstream timeout, they stop the batch and return HTTP 429 with `{ error, deferred: true, retryAfterMs }`. Completed writes are retained. The progress log explains that the batch must be retried; cron state becomes `failed` rather than `done`.
+Price and inspect sync routes retain the legacy behavior of `lib/services/idlemmo-sync.service.ts`: admission exhaustion, cancellation/deadline, or upstream timeout stops the batch with HTTP 429 and `{ error, deferred: true, retryAfterMs }`. Completed writes are retained, a `progress` log is recorded, and cron state becomes `failed` rather than `done`.
+
+Recipe sync preserves HTTP 429 but uses authoritative outcomes instead:
+
+- Shared-admission 429 (including queue-related admission failure): `outcome: "deferred"`, `deferred: true`, and the applicable retry delay.
+- Batch deadline or upstream 504: `outcome: "incomplete"`, `deferred: false`, `retryAfterMs: null`.
+- Caller abort or coordinator 499: `outcome: "cancelled"`, `deferred: false`, `retryAfterMs: null`.
+
+Terminal recipe logs include the outcome, completed counters, and reason. No further recipe request is made, completed writes remain saved, and no quota cooldown is fabricated. The admin UI retries only genuinely deferred recipe outcomes. See ADR-0003 and `cron-sync.md`.
 
 Catalog cron uses a four-minute budget and stops on quota deferral, keeping completed types and saving the first unfinished type in `sync_state.current_type_index` for the next invocation. Admin catalog paging preserves its existing `{ retryAfterMs }` 429 response. There is no automatic background rescheduling; retry the batch once the shared key resets.

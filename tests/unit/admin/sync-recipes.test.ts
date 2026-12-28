@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
-// Admin recipe sync route tests. Verify the corrected stable-window pagination
-// contract for POST /api/admin/sync-recipes, including a sequential manual page
-// progression representative of the UI caller.
+// Admin recipe sync route tests. Verify the TD-02 outcome contract for
+// POST /api/admin/sync-recipes: stable-window pagination, page-scoped outcomes,
+// payload validation (including item.type), counter ordering, and
+// control-interruption classification with noOp=false.
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   getSession: vi.fn(),
@@ -52,7 +53,7 @@ function makeRequest(query: string) {
 
 function inspect(resultHashedId: string | null) {
   return Response.json({
-    item: { recipe: { result: resultHashedId ? { hashed_item_id: resultHashedId } : null } },
+    item: { type: "RECIPE", recipe: { result: resultHashedId ? { hashed_item_id: resultHashedId } : null } },
   });
 }
 
@@ -100,14 +101,18 @@ describe("admin sync-recipes route", () => {
     expect(await response.json()).toEqual({ error: "No IdleMMO API token configured" });
   });
 
-  it("keeps the skipped response when there are no missing recipe results", async () => {
+  it("keeps the skipped response with additive outcome fields when there are no missing recipe results", async () => {
     mocks.getSession.mockResolvedValue(adminSession());
     mocks.countMissing.mockResolvedValue(0);
     mocks.countByType.mockResolvedValue(0);
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ populated: 0, noData: 0, errors: 0, total: 0, page: 1, totalPages: 1 });
+    expect(await response.json()).toEqual({
+      populated: 0, noData: 0, errors: 0, total: 0, page: 1, totalPages: 1,
+      outcome: "success", attempted: 0, successful: 0, noOp: true,
+    });
     expect(mocks.getMissing).not.toHaveBeenCalled();
+    expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ status: "skipped" }));
   });
 
   it("reports total as missing rows but totalPages from the full catalog", async () => {
@@ -121,7 +126,10 @@ describe("admin sync-recipes route", () => {
 
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ populated: 5, noData: 0, errors: 0, total: 5, page: 1, totalPages: 3 });
+    expect(await response.json()).toEqual({
+      populated: 5, noData: 0, errors: 0, total: 5, page: 1, totalPages: 3,
+      outcome: "success", attempted: 5, successful: 5, noOp: false,
+    });
   });
 
   it("writes the NONE sentinel when inspect returns no recipe result", async () => {
@@ -133,11 +141,45 @@ describe("admin sync-recipes route", () => {
 
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ populated: 0, noData: 1, errors: 0, total: 1, page: 1, totalPages: 1 });
+    expect(await response.json()).toEqual({
+      populated: 0, noData: 1, errors: 0, total: 1, page: 1, totalPages: 1,
+      outcome: "success", attempted: 1, successful: 1, noOp: false,
+    });
     expect(mocks.updateRecipe).toHaveBeenCalledWith("item-001", "NONE");
   });
 
-  it("returns the shared deferral when the batch hits a 429", async () => {
+  it("classifies an empty stable catalog window as a successful page no-op", async () => {
+    mocks.getSession.mockResolvedValue(adminSession());
+    mocks.countByType.mockResolvedValue(200);
+    mocks.countMissing.mockResolvedValue(120);
+    mocks.getMissing.mockResolvedValue([]);
+
+    const response = await POST(makeRequest("page=2&pageSize=80"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      populated: 0, noData: 0, errors: 0, total: 120, page: 2, totalPages: 3,
+      outcome: "success", attempted: 0, successful: 0, noOp: true,
+    });
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("treats a malformed successful payload as a retryable error without writing NONE", async () => {
+    mocks.getSession.mockResolvedValue(adminSession());
+    mocks.countByType.mockResolvedValue(1);
+    mocks.countMissing.mockResolvedValue(1);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "item-001" }]);
+    mocks.fetch.mockResolvedValue(Response.json({ item: { type: "SWORD", recipe: { result: { hashed_item_id: "x" } } } }));
+
+    const response = await POST(makeRequest("page=1&pageSize=80"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      populated: 0, noData: 0, errors: 1, total: 1, page: 1, totalPages: 1,
+      outcome: "failure", attempted: 1, successful: 0, noOp: false,
+    });
+    expect(mocks.updateRecipe).not.toHaveBeenCalled();
+  });
+
+  it("returns a classified deferral with noOp=false and retry timing", async () => {
     mocks.getSession.mockResolvedValue(adminSession());
     mocks.countByType.mockResolvedValue(10);
     mocks.countMissing.mockResolvedValue(10);
@@ -146,8 +188,39 @@ describe("admin sync-recipes route", () => {
 
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(429);
-    expect(await response.json()).toMatchObject({ deferred: true, retryAfterMs: 60000 });
-    expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ job: "recipes", status: "progress" }));
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(await response.json()).toMatchObject({
+      outcome: "deferred",
+      reason: "shared_admission",
+      deferred: true,
+      retryAfterMs: 60000,
+      noOp: false,
+    });
+    expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({
+      job: "recipes",
+      status: "progress",
+      details: expect.objectContaining({ outcome: "deferred", noOp: false }),
+    }));
+  });
+
+  it("classifies an upstream 504 before any write as incomplete with noOp=false and no retry timing", async () => {
+    mocks.getSession.mockResolvedValue(adminSession());
+    mocks.countByType.mockResolvedValue(1);
+    mocks.countMissing.mockResolvedValue(1);
+    mocks.getMissing.mockResolvedValue([{ hashedId: "item-001" }]);
+    mocks.fetch.mockResolvedValue(new Response(null, { status: 504 }));
+
+    const response = await POST(makeRequest("page=1&pageSize=80"));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBeNull();
+    expect(await response.json()).toMatchObject({
+      outcome: "incomplete",
+      reason: "upstream_timeout",
+      deferred: false,
+      retryAfterMs: null,
+      noOp: false,
+    });
+    expect(mocks.updateRecipe).not.toHaveBeenCalled();
   });
 
   it("processes a sequential manual progression over stable catalog pages without skipping eligible IDs", async () => {
@@ -171,6 +244,7 @@ describe("admin sync-recipes route", () => {
 
     expect(responses.map((r) => r.totalPages)).toEqual([3, 3, 3]);
     expect(responses.map((r) => r.total)).toEqual([200, 120, 40]);
+    expect(responses.map((r) => r.outcome)).toEqual(["success", "success", "success"]);
     expect(missing.size).toBe(0);
     expect(mocks.updateRecipe).toHaveBeenCalledTimes(200);
     expect(mocks.updateRecipe).toHaveBeenCalledWith("item-081", "some-result");
@@ -202,6 +276,7 @@ describe("admin sync-recipes route", () => {
     expect(responses.map((r) => r.total)).toEqual([200, 200, 120]);
     expect(responses.map((r) => r.errors)).toEqual([80, 0, 0]);
     expect(responses.map((r) => r.populated)).toEqual([0, 80, 40]);
+    expect(responses.map((r) => r.outcome)).toEqual(["failure", "success", "success"]);
     expect(missing.size).toBe(80);
     expect(mocks.updateRecipe).toHaveBeenCalledTimes(120);
   });

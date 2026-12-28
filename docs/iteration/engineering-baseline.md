@@ -6,7 +6,11 @@ database semantics. Phase 3 correctness fixes require separate approval.
 
 **Completed approval:** TD-01 / P0-01 — correct scheduled and manual recipe
 sync pagination without changing quota, deadline, cancellation, retry or `NONE`
-sentinel semantics. TD-02 and unrelated refactoring remain excluded.
+sentinel semantics.
+
+**Active approval:** TD-02 / P0-02 — explicit recipe outcomes with compatible
+HTTP, validated `NONE` writes and accurate admin consumers. ADR-0003 records the
+contract. Non-recipe behavior and all listed follow-up issues remain excluded.
 
 **Owner:** technical lead. Update this record with evidence, decisions, blockers
 and handoff state. `docs/testing.md` owns the durable test/coverage strategy;
@@ -20,6 +24,103 @@ this file records delivery status rather than duplicating it.
 | 1 — documentation and ADRs | Complete | Reconciled setup, service/persistence, game mechanics, feature and backlog references. Added `docs/testing.md`, two ADRs and this tracker. No duplicate architecture/backlog manual added. New-document links and workflow YAML parsed successfully; merged through PR #184. |
 | 2 — regression safety | Complete | The phase 2 candidate passed lint and TypeScript, all 21 unit files / 134 tests (including 15 cron characterizations), all 15 Playwright checks, native workerd and build. Merged through PR #184; the PR #185 smoke-heading follow-up and production verification passed. |
 | 3 — TD-01 / P0-01 recipe pagination | Complete — merged, deployed and healthy | PR #186 merged as `b31c59b91044e0239aaf8baa0d9094ff582b4076`; `origin/master` matched. Master CI run `51597788175` passed build/tests, remote D1 migrations, Cloudflare deployment and 9/9 production smoke checks. Cloudflare version `7b4f5cf4-8cc9-4dee-ab5a-e8bb29cdd664`; read-only production `/` and `/login` returned HTTP 200. Prior independent review and local-D1/route QA evidence is below. |
+| 3 — TD-02 / P0-02 recipe outcomes | In final review — scoped QA correction integrated | Initial candidate `de20c80` passed unit/type/lint/workerd/build and independent static review; initial QA passed 25/26 browser checks. Pre-existing shell overflow is tracked in #203 and dependency findings in #204. Concise accessible local Stop and 320px normal-scroll usability coverage are integrated. Final independent review and full QA on the new delivery HEAD remain required. |
+
+## TD-02 / P0-02 delivery and finding disposition
+
+- **Scope:** recipe-only authoritative outcomes, compatible HTTP 200/429,
+  validated new `NONE` writes, accurate cron state/log details, and admin outcome
+  aggregation/display. Preserve TD-01, quota, scheduling, auth, non-recipe jobs,
+  schema, best-effort R2 and local-only manual Cancel.
+- **Owners/worktrees:** the lead integrates in `fix-recipe-sync-outcomes`;
+  Backend used `fix/recipe-sync-outcomes-backend`; Frontend uses
+  `fix/recipe-sync-outcomes-frontend` in an accessible nested worktree. Review and
+  QA receive separate worktrees as their work starts. No worktree is shared.
+- **Contract:** [ADR-0003](../adr/0003-recipe-sync-outcome-semantics.md).
+- **Backend integrated:** source commits `468329c` and `a9a67f4` were cherry-picked
+  as `b0181eb` and `e1dac62`. Backend actually passed 62 focused tests, the full
+  23-file/185-test unit suite, TypeScript, changed-file ESLint and native workerd.
+  Runtime covers real coordinator deferral/upstream 504; caller cancellation is
+  limited as documented in #191. Backend ran no build/browser regression.
+- **Frontend integrated:** source commits `a7b59f5` and `6c3e351` were cherry-picked
+  as `0ca5d02` and `6a3e0e3`. TypeScript, changed-file ESLint and diff checks passed.
+  Ten focused scenarios plus seed were discovered, but zero browser scenarios
+  executed in the deep Windows worktree. Short-path QA must establish execution.
+- **Candidate validation:** the lead actually passed the full 23-file/185-test
+  unit suite, TypeScript, full ESLint, native workerd and build after integrating
+  Backend and Frontend. Build reproduced only the known middleware deprecation
+  (#196).
+- **Initial independent QA on `de20c80`:** clean install, 185 unit tests,
+  TypeScript, ESLint, workerd and build passed. Browser regression executed fully:
+  25/26 passed with zero skips/flakes, including 9/10 focused scenarios. Only the
+  320px initial-bounds assertion failed (4/4 reproductions); QA verified the same
+  overflow with old Cancel and documented it in #203. No live/production effects.
+  Final QA must rerun after the scoped local-stop correction.
+- **Scoped mobile correction:** Frontend commit `64eef77` was cherry-picked as
+  `c7d4f35`. Visible Stop is no wider than legacy Cancel; accessible local-only
+  wording remains explicit, and the 320px test scrolls the control into view
+  before asserting activation. The integrated branch passed 185 unit tests,
+  TypeScript and full ESLint (excluding only nested QA generated artifacts).
+  Final independent review and complete QA are pending on the resulting HEAD.
+- **Investigation baseline:** focused 21 tests, full 22-file/144-test unit suite,
+  native workerd, lint and TypeScript passed before implementation. These are
+  baseline results, not candidate validation.
+- **Finding policy:** every TD-01/TD-02 finding is addressed here, tracked below,
+  or recorded as an accepted boundary. Issue bodies contain evidence, impact,
+  priority, scope, acceptance criteria and dependencies. No follow-up issue is
+  implemented by TD-02.
+
+### Actionable follow-up issue register
+
+| Issue | Priority | Finding / disposition |
+|---|---|---|
+| [#188](https://github.com/AimForNuts/immo-vibes/issues/188) | P1 | Recover stale `running` state after unexpected synchronization failures; excluded from TD-02 unexpected-error contract. |
+| [#189](https://github.com/AimForNuts/immo-vibes/issues/189) | P1 | Add durable real local-D1 SQL regression coverage for TD-01 pagination; current route tests continue mocking SQL. |
+| [#190](https://github.com/AimForNuts/immo-vibes/issues/190) | P1 | Surface HTTP-200 recipe business failures to Cloudflare scheduler visibility; accepted TD-02 limitation, not implemented here. |
+| [#191](https://github.com/AimForNuts/immo-vibes/issues/191) | P1 | Add true server-side manual cancellation; TD-02 retains and labels local pagination stop only. |
+| [#192](https://github.com/AimForNuts/immo-vibes/issues/192) | P1 | Handle best-effort logging failures and missing terminal events; existing durability guarantee remains unchanged. |
+| [#193](https://github.com/AimForNuts/immo-vibes/issues/193) | P1 | Add run IDs and execution correlation; TD-02 keeps manual outcomes page-scoped with no persisted whole-run claim. |
+| [#194](https://github.com/AimForNuts/immo-vibes/issues/194) | P1 | Investigate historical incorrectly persisted `NONE`; TD-02 only prevents new malformed writes. |
+| [#195](https://github.com/AimForNuts/immo-vibes/issues/195) | P2 | Align gate-skip and missing-token state/log inconsistencies; setup HTTP/auth behavior is preserved here. |
+| [#196](https://github.com/AimForNuts/immo-vibes/issues/196) | P2 | Triage Next/OpenNext middleware and generated-handler/`punycode` diagnostics independently of application behavior. |
+| [#197](https://github.com/AimForNuts/immo-vibes/issues/197) | P2 | Maintain supported GitHub Actions runtime versions without changing CI/deploy boundaries. |
+| [#198](https://github.com/AimForNuts/immo-vibes/issues/198) | P2 | Resolve logo aspect-ratio warning separately from toolchain diagnostics. |
+| [#199](https://github.com/AimForNuts/immo-vibes/issues/199) | P1 | Fix guarded publisher branch-protection verification HTTP 404 without weakening fail-closed safeguards. |
+| [#200](https://github.com/AimForNuts/immo-vibes/issues/200) | P0 | Reconcile better-auth registration schema; pre-existing registration blocker remains outside TD-02. |
+| [#201](https://github.com/AimForNuts/immo-vibes/issues/201) | P2 | Evaluate optional empty catalog-window optimization retained from TD-01; no correctness defect. |
+| [#202](https://github.com/AimForNuts/immo-vibes/issues/202) | P1 | Characterize non-recipe outcome semantics before any shared contract change; TD-02 must not alter those jobs. |
+| [#203](https://github.com/AimForNuts/immo-vibes/issues/203) | P2 | Fix pre-existing narrow-viewport dashboard/admin overflow found by QA; TD-02 keeps local Stop usable by normal scrolling and makes no shared shell change. |
+| [#204](https://github.com/AimForNuts/immo-vibes/issues/204) | P1 | Triage 60 pre-existing npm audit findings (including 6 critical) by runtime/development reachability; TD-02 changes no dependencies. |
+
+### Accepted limitations and verification boundaries
+
+- Cloudflare scheduler failure signaling does not reflect HTTP-200 business
+  failures (#190); admin Cancel is only a local pagination stop (#191); logs stay
+  best-effort (#192); manual outcomes stay page-scoped without run IDs (#193).
+- `next dev` internal Durable Object proxy support remains unavailable. This is
+  an accepted local-runtime boundary: fail closed and use native workerd/Worker
+  preview for real admission checks, not a reason to bypass the coordinator.
+- Deep nested Windows worktrees can exceed Wrangler local D1/WAL path limits.
+  Use the documented short disposable checkout or Ubuntu CI; application and
+  database path semantics are unchanged.
+- No live IdleMMO synchronization, production quota consumption or production
+  mutation is used for verification. Production recipe execution and real-time
+  quota waiting remain outside local/mock/workerd evidence. Native workerd covers
+  real coordinator deferral/upstream 504; its client disconnect does not propagate
+  to the incoming Worker `Request.signal`, so caller abort/coordinator 499/batch
+  deadline are unit-covered and disconnect-capable runtime coverage is #191.
+- The earlier non-fatal Windows `npm ci` cleanup warning is accepted host noise
+  unless it becomes reproducible and actionable; CI Actions, OpenNext/Next and
+  logo warnings have separate issues above.
+- Narrow dashboard/admin overflow at 320px predates TD-02 and requires separate
+  shared-layout review (#203). TD-02 does not redesign the shell: concise local
+  Stop wording remains keyboard/screen-reader explicit and usable through normal
+  horizontal scrolling, with browser coverage at 320px.
+- Nested QA produced a Next.js two-lockfile/workspace-root warning that is an
+  artifact of the isolated checkout layout, not a candidate change; flat-checkout
+  CI remains required. QA's optional FreeBSD `sharp` pruning EPERM is non-blocking
+  host noise. Its 60 dependency-audit findings are actionable in #204, not an
+  accepted security limitation.
 
 ## TD-01 completion record
 
@@ -80,7 +181,8 @@ this file records delivery status rather than duplicating it.
   request was triggered; checks were limited to existing CI/CD smoke and read-only
   application health. Real 429 waiting and the production recipe workflow remain
   covered only by prior local/mock evidence.
-  TD-02 has not started.
+  TD-02 had not started at the TD-01 verification boundary; its current delivery
+  state is tracked above.
 
 ## Completed specialist work — phases 0–2
 
@@ -156,13 +258,13 @@ this file records delivery status rather than duplicating it.
 
 | Item | Impact | Disposition |
 |---|---|---|
-| Fresh registration receives HTTP 422 because better-auth expects `user.banned`, absent from `d1/migrations/0013_auth.sql` | Reproducible registration/schema mismatch | Do not alter the schema in phases 0–2. Local test seeding is not a fix. Requires an independently reviewed append-only migration and auth verification in a later approved correction. |
+| Fresh registration receives HTTP 422 because better-auth expects `user.banned`, absent from `d1/migrations/0013_auth.sql` | Reproducible registration/schema mismatch | Tracked as P0 [#200](https://github.com/AimForNuts/immo-vibes/issues/200). Local test seeding is not a fix; TD-02 makes no schema/auth change. |
 | Recipe OFFSET pagination skipped rows as successful writes shrank the query result | Synchronization completeness defect | Resolved by PR #186 and deployed through merge `b31c59b91044e0239aaf8baa0d9094ff582b4076`; master CI/CD and production health checks passed. Production smoke did not invoke recipe synchronization. |
-| Corrected recipe SQL is mocked in committed route unit tests | A future query-only regression would not fail those unit tests | QA passed 34 SQL checks (32 on real local D1, two source-SQL checks) and 11 supplemental harness tests with the execution breakdown above. Add durable local-D1 SQL coverage as a separate non-blocking test improvement; no new harness is introduced by TD-01. |
-| Cron counters can accompany `done`/HTTP 200 after failures | Operational semantics cannot be changed silently | Documented and characterized; define intended outcomes before any correction (TD-02 remains unapproved). |
+| Corrected recipe SQL is mocked in committed route unit tests | A future query-only regression would not fail those unit tests | TD-01 executed QA evidence remains below; durable automation is P1 [#189](https://github.com/AimForNuts/immo-vibes/issues/189). |
+| Cron counters could accompany `done`/HTTP 200 after failures | Business outcomes were indistinguishable without counters | TD-02 implements ADR-0003: authoritative outcome, `failed` cron state for partial/total failure, and compatible HTTP. Scheduler visibility is #190. |
 | `next dev` warns that internal Durable Objects are unavailable through its local proxy | Local D1 works, but this is not a live DO admission test | Keep fail-closed behavior. Native workerd tests cover the real coordinator; use Worker preview for that path. |
-| Existing OpenNext/Next middleware and logo aspect-ratio warnings; generated-handler duplicate `options` and `punycode` diagnostics | Non-blocking diagnostics during local/deployment runs | TD-01 deployment and smoke passed with these warnings; retain as maintenance observations rather than expanding this correction. |
-| GitHub Actions Node.js 20 deprecation for `actions/checkout@v4` and `actions/setup-node@v4` | Actions are currently forced onto Node.js 24; no TD-01 failure | Observed as annotations in master run `51597788175`; address through normal workflow maintenance separately. |
+| Existing OpenNext/Next middleware and logo aspect-ratio warnings; generated-handler duplicate `options` and `punycode` diagnostics | Non-blocking diagnostics during local/deployment runs | Split into toolchain maintenance [#196](https://github.com/AimForNuts/immo-vibes/issues/196) and logo asset correction [#198](https://github.com/AimForNuts/immo-vibes/issues/198). |
+| GitHub Actions Node.js 20 deprecation for `actions/checkout@v4` and `actions/setup-node@v4` | Maintenance warning; no TD-01 failure | Observed in master run `51597788175`; tracked as [#197](https://github.com/AimForNuts/immo-vibes/issues/197). |
 | Deep nested Windows worktrees | Wrangler local D1/WAL paths can exceed legacy path limits before browser startup | Use a short disposable checkout as documented in `docs/testing.md`, or Ubuntu CI. This is a test-environment constraint; do not change application or database path semantics. |
 | CI behavior on GitHub-hosted runners | Local Windows execution cannot prove GitHub Actions deployment behavior | Verified for TD-01 in master run `51597788175`: every required job and the post-deploy production smoke succeeded. Future changes retain the same gate. |
 
@@ -186,5 +288,6 @@ subsequently merged and its production verification passed.
 - The source PR required and received manual owner approval. The existing master
   workflow performed remote migrations, deployment and production smoke; no
   direct push, manual deployment or manual live synchronization was used.
-- This post-merge evidence update is a documentation-only follow-up. TD-01 is
-  complete; TD-02 and unrelated roadmap work have not started.
+- This post-merge evidence update was a documentation-only follow-up. TD-01 is
+  complete. TD-02 is separately approved and tracked above; subsequent roadmap
+  tasks remain excluded.

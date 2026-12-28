@@ -1,10 +1,19 @@
-import type { NextRequest} from "next/server";
+import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { countItemsByType, countMissingRecipeResults, getMissingRecipeResultItemIds, updateRecipeResult } from "@/lib/services/items.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
-import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
+import {
+  createIdleMmoSyncFetcher,
+  finalizeRecipeSyncInterruption,
+  IdleMmoSyncDeferred,
+} from "@/lib/services/idlemmo-sync.service";
+import {
+  classifyRecipeInspectPayload,
+  classifyRecipeSyncBatch,
+  recipeSyncLogStatus,
+} from "@/lib/domain/recipe-sync-outcome";
 
 export const maxDuration = 300;
 
@@ -27,7 +36,8 @@ const NO_RECIPE_SENTINEL = "NONE";
  * Pagination keeps each call short enough for Worker request reliability:
  * at 20 req/min, 80 items is about 4 rate-limit windows, or 4 min.
  *
- * Response: { populated, noData, errors, total, page, totalPages }
+ * Response: { populated, noData, errors, total, page, totalPages, outcome,
+ *             attempted, successful, noOp }
  *   total     — RECIPE items still missing recipe_result_hashed_id at call time
  *   totalPages — based on the full RECIPE catalog page count, so it stays stable as NULL values are resolved
  */
@@ -68,10 +78,16 @@ export async function POST(request: NextRequest) {
       job: "recipes",
       status: "skipped",
       message: "Skipped recipe sync: no missing recipe results",
-      details: { populated: 0, noData: 0, errors: 0, total: 0, page: 1, totalPages: 1 },
+      details: {
+        populated: 0, noData: 0, errors: 0, total: 0, page: 1, totalPages: 1,
+        outcome: "success", attempted: 0, successful: 0, noOp: true,
+      },
       userId: session.user.id,
     });
-    return NextResponse.json({ populated: 0, noData: 0, errors: 0, total: 0, page: 1, totalPages: 1 });
+    return NextResponse.json({
+      populated: 0, noData: 0, errors: 0, total: 0, page: 1, totalPages: 1,
+      outcome: "success", attempted: 0, successful: 0, noOp: true,
+    });
   }
 
   const rows = await getMissingRecipeResultItemIds(page, pageSize);
@@ -89,46 +105,63 @@ export async function POST(request: NextRequest) {
     try {
       const res = await rateLimitedFetch(`${BASE}/v1/item/${hashedId}/inspect`);
 
-      if (res.ok) {
-        const data                 = await res.json();
-        await storeSyncSnapshotBestEffort({
-          job: "recipes",
-          source: "admin",
-          page,
-          hashedId,
-          userId: session.user.id,
-          payload: data,
-          metadata: { statusCode: res.status },
-        });
-        const recipeResultHashedId = data.item?.recipe?.result?.hashed_item_id ?? null;
-
-        if (recipeResultHashedId) {
-          await updateRecipeResult(hashedId, recipeResultHashedId);
-          populated++;
-        } else {
-          // API returned no recipe result — mark with sentinel so this item is
-          // excluded from future syncs (isNull filter won't select it)
-          await updateRecipeResult(hashedId, NO_RECIPE_SENTINEL);
-          noData++;
-        }
-      } else {
+      if (!res.ok) {
         console.error(`[sync-recipes] ${hashedId}: HTTP ${res.status}`);
+        errors++;
+        continue;
+      }
+
+      const data = await res.json();
+      await storeSyncSnapshotBestEffort({
+        job: "recipes",
+        source: "admin",
+        page,
+        hashedId,
+        userId: session.user.id,
+        payload: data,
+        metadata: { statusCode: res.status },
+      });
+
+      const classification = classifyRecipeInspectPayload(data);
+      if (classification.kind === "populated") {
+        await updateRecipeResult(hashedId, classification.resultHashedId);
+        populated++;
+      } else if (classification.kind === "no_data") {
+        // API returned no recipe result — mark with sentinel so this item is
+        // excluded from future syncs (isNull filter won't select it)
+        await updateRecipeResult(hashedId, NO_RECIPE_SENTINEL);
+        noData++;
+      } else {
+        console.error(`[sync-recipes] ${hashedId}: malformed inspect payload`);
         errors++;
       }
     } catch (err) {
-      if (err instanceof IdleMmoSyncDeferred) return err.response;
+      if (err instanceof IdleMmoSyncDeferred) {
+        return finalizeRecipeSyncInterruption(
+          { source: "admin", userId: session.user.id },
+          { populated, noData, errors },
+          err,
+        );
+      }
       console.error(`[sync-recipes] ${hashedId}: unexpected error`, err);
       errors++;
     }
   }
 
+  const result    = classifyRecipeSyncBatch({ populated, noData, errors });
+  const logStatus = recipeSyncLogStatus(result.outcome, result.noOp);
+
+  const message = result.noOp
+    ? `Recipe sync page ${page}/${totalPages}: no missing recipe results`
+    : `Recipe sync page ${page}/${totalPages}: ${populated} populated, ${noData} no data, ${errors} errors`;
+
   await recordSyncLog({
     job: "recipes",
-    status: errors > 0 ? "progress" : "success",
-    message: `Recipe sync page ${page}/${totalPages}: ${populated} populated, ${noData} no data, ${errors} errors`,
-    details: { populated, noData, errors, total, page, pageSize, totalPages },
+    status: logStatus,
+    message,
+    details: { ...result, total, page, pageSize, totalPages },
     userId: session.user.id,
   });
 
-  return NextResponse.json({ populated, noData, errors, total, page, totalPages });
+  return NextResponse.json({ ...result, total, page, totalPages });
 }

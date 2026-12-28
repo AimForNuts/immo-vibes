@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, AlertCircle, CheckCircle2, Clock, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RECIPE_SYNC_OUTCOMES, type RecipeSyncOutcome } from "@/lib/domain/recipe-sync-outcome";
 import { cn } from "@/lib/utils";
 
 type SyncLogRow = {
@@ -30,6 +31,33 @@ function StatusIcon({ status }: { status: string }) {
   if (status === "failed") return <AlertCircle className="size-4" />;
   if (status === "started") return <Clock className="size-4" />;
   return <Activity className="size-4" />;
+}
+
+function getRecipeOutcome(log: SyncLogRow): RecipeSyncOutcome | null {
+  if (log.job !== "recipes" || !log.details) return null;
+  const outcome = log.details.outcome;
+  return typeof outcome === "string" && RECIPE_SYNC_OUTCOMES.includes(outcome as RecipeSyncOutcome)
+    ? outcome as RecipeSyncOutcome
+    : null;
+}
+
+function outcomeStatus(outcome: RecipeSyncOutcome) {
+  if (outcome === "success") return "success";
+  if (outcome === "deferred") return "started";
+  return "failed";
+}
+
+function StatusBadge({ log }: { log: SyncLogRow }) {
+  const outcome = getRecipeOutcome(log);
+  const status = outcome ? outcomeStatus(outcome) : log.status;
+  const label = outcome ? outcome.replace(/_/g, " ") : log.status;
+  const noOp = outcome === "success" && log.details?.noOp === true;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium capitalize", statusClass(status))}>
+      <StatusIcon status={status} />
+      {label}{noOp ? " (no-op)" : ""}
+    </span>
+  );
 }
 
 function formatTime(value: string) {
@@ -116,10 +144,7 @@ export default function SyncStatusPage() {
             <div key={log.job} className="rounded-lg border border-border bg-card p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-sm font-semibold capitalize">{log.job}</div>
-                <div className={cn("flex items-center gap-1.5 text-xs font-medium capitalize", statusClass(log.status))}>
-                  <StatusIcon status={log.status} />
-                  {log.status}
-                </div>
+                <StatusBadge log={log} />
               </div>
               <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{log.message}</p>
               <p className="mt-2 text-xs text-muted-foreground">{formatTime(log.createdAt)}</p>
@@ -152,7 +177,7 @@ export default function SyncStatusPage() {
                 <tr key={log.id} className="border-t border-border/50">
                   <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted-foreground">{formatTime(log.createdAt)}</td>
                   <td className="px-3 py-2.5 text-xs font-medium uppercase">{log.job}</td>
-                  <td className={cn("px-3 py-2.5 text-xs font-medium capitalize", statusClass(log.status))}>{log.status}</td>
+                  <td className="px-3 py-2.5"><StatusBadge log={log} /></td>
                   <td className="px-3 py-2.5 text-muted-foreground">{log.message}</td>
                 </tr>
               ))

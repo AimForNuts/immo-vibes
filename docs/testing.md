@@ -109,15 +109,39 @@ latest revision has been executed; see the baseline tracker for dated evidence.
 | Dungeon difficulty | ✅ `tests/unit/dungeons/difficulty.test.ts` | — | ✅ efficiency update/reset | Full readiness and equipment interaction |
 | Guild proxy/activity | ✅ `tests/unit/idlemmo/guild-*.test.ts` | — | — | Browser behavior and account isolation |
 | Settings and locale | — | — | ◐ smoke | Preference and locale persistence; translation parity |
-| Recipe cron | ✅ `tests/unit/cron/sync-recipes.test.ts` | — | — | TD-01 stable-window correction implemented; durable local-D1 SQL regression remains |
-| Recipe sync admin route | ✅ `tests/unit/admin/sync-recipes.test.ts` | — | — | Stable totalPages, sequential manual page progression and deferral |
+| Recipe cron | ✅ `tests/unit/domain/recipe-sync-outcome.test.ts`, `tests/unit/cron/sync-recipes.test.ts` | ◐ native coordinator interruption fixtures | — | TD-01/02 contracts; durable local-D1 SQL regression is Issue #189 |
+| Recipe sync admin route | ✅ `tests/unit/admin/sync-recipes.test.ts` | ◐ native coordinator interruption fixtures | ✅ `e2e/recipe-sync-outcomes.spec.ts` | Stable totalPages, page outcomes and continuation after business failure |
 | Price cron | ✅ `tests/unit/cron/sync-prices.test.ts` | — | — | Local D1 outcome/recovery scenarios |
 | Catalog synchronization | ✅ `tests/unit/idlemmo/catalog-sync.test.ts` | ✅ `npm run test:runtime` | — | Keep runtime regression with transport changes |
 | Request coordination | ✅ `tests/unit/idlemmo/request-coordinator.test.ts` | ✅ native workerd | — | Preserve per-key quota and fail-closed behavior |
-| Sync admission | ✅ `tests/unit/idlemmo/sync-admission.test.ts` | ✅ real deferral service in cron tests | — | Operational recovery and status reporting |
+| Sync admission | ✅ `tests/unit/idlemmo/sync-admission.test.ts` | ✅ real deferral service plus native coordinator interruption coverage | — | Preserve non-recipe behavior; unexpected stale-running recovery is Issue #188 |
 | D1 item service | ✅ `tests/unit/items-service.test.ts` | ◐ migrations exercised locally | ◐ market smoke | Representative catalog CRUD/query plans |
 | R2 snapshots | ✅ `tests/unit/sync-r2-snapshots.test.ts`, `tests/unit/admin/api-inspector-r2-snapshots.test.ts` | — | — | Isolated R2 integration and retention behavior |
 | Local development startup | — | ✅ `test:regression` | ✅ | Worker preview and R2 writes remain manual checks |
+
+### TD-02 recipe outcome scenarios
+
+ADR-0003 owns the business contract. Its focused coverage includes pure counter
+classification; zero-attempt/no-op and empty stable windows; all-`NONE`, mixed
+success/error and total failure; malformed successful inspect payloads and D1
+persistence failures; correct HTTP/log/state outcomes; interruption before and
+after partial writes; shared-admission 429, batch deadline, upstream 504, caller
+abort and coordinator 499; and no requests after a control stop. Native workerd
+coverage exercises real coordinator deferral and upstream 504 with isolated
+upstream fixtures rather than live waiting or production quota. The local client
+disconnect does not propagate to the incoming Worker signal, so caller abort,
+coordinator 499 and batch deadline use deterministic unit coverage; a suitable
+disconnect-capable runtime harness is tracked in Issue #191.
+
+Manual admin coverage aggregates page outcomes, continues stable later pages after
+business failures, retries only `deferred`, and keeps Cancel as a clearly labelled
+local pagination stop. At 320px, the test brings the accessible local Stop into
+view through normal scrolling (tolerating sub-pixel font-rendering rounding)
+before asserting activation; pre-existing dashboard
+shell overflow is tracked separately in Issue #203 rather than hidden or fixed by
+a TD-02 layout change. Sync Status covers structured outcomes and historical rows
+without `details.outcome`. Existing price/inspect/catalog tests remain required
+to prove the shared admission change is recipe-only.
 
 Additional existing suites cover validation helpers, shared transport, status,
 rate limits, browser queue, guild progressive loading and R2 snapshots. See
