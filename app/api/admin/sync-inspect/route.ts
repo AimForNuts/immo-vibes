@@ -6,6 +6,7 @@ import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { countItemsByType, getItemIdsByType, updateItemInspectFields } from "@/lib/services/items.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
 import { createIdleMmoSyncFetcher, IdleMmoSyncDeferred } from "@/lib/services/idlemmo-sync.service";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 export const maxDuration = 300;
 
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) return NextResponse.json({ error: "No IdleMMO API token configured" }, { status: 400 });
 
   const { searchParams } = new URL(request.url);

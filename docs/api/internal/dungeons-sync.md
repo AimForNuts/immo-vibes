@@ -11,7 +11,7 @@ Authorization: session cookie
 
 No query parameters. No request body.
 
-**Requires**: `session.user.role === "admin"` and `session.user.idlemmoToken` set.
+**Requires**: `session.user.role === "admin"` and a stored IdleMMO token (`user.idlemmo_token`, read server-side via `getUserIdlemmoToken`).
 
 ## Response
 

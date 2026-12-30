@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { RateLimitError, getCharacterPets, type CharacterPet } from "@/lib/idlemmo";
 import { upsertSyncedCharacterPet } from "@/lib/services/character-pets.service";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 async function fetchEquippedPet(
   characterHashedId: string,
@@ -21,7 +22,7 @@ export async function POST(
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) return NextResponse.json({ error: "No IdleMMO token configured" }, { status: 400 });
 
   let pet: CharacterPet | null;

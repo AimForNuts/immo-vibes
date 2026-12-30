@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { MARKET_TABS } from "@/lib/market-config";
 import { rateLimitedIdleMmoFetch } from "@/lib/idlemmo-rate-limit";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 const BASE = "https://api.idle-mmo.com";
 
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) return NextResponse.json({ error: "No API token" }, { status: 400 });
 
   const results: Array<{

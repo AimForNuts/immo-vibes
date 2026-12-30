@@ -5,6 +5,7 @@ import { searchItemsByTypePage, IDLEMMO_ITEM_TYPES, RateLimitError } from "@/lib
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { upsertCatalogItems } from "@/lib/services/items.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 export const maxDuration = 60;
 
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) {
     return NextResponse.json({ error: "No IdleMMO API token configured" }, { status: 400 });
   }

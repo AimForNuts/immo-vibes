@@ -3,12 +3,13 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { RateLimitError, getDungeons } from "@/lib/idlemmo";
 import { forwardIdleMmoRateLimitSnapshot, getIdleMmoRateLimitSnapshot } from "@/lib/idlemmo-rate-limit";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) return NextResponse.json({ error: "No API token" }, { status: 400 });
 
   try {

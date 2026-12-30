@@ -8,6 +8,7 @@ import type { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   getSession: vi.fn(),
+  getToken: vi.fn(),
   countByType: vi.fn(),
   countMissing: vi.fn(),
   getMissing: vi.fn(),
@@ -26,6 +27,9 @@ vi.mock("@/lib/idlemmo-rate-limit", () => ({
 vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: mocks.getSession } },
 }));
+vi.mock("@/lib/services/auth-users.service", () => ({
+  getUserIdlemmoToken: mocks.getToken,
+}));
 vi.mock("@/lib/services/items.service", () => ({
   countItemsByType: mocks.countByType,
   countMissingRecipeResults: mocks.countMissing,
@@ -41,7 +45,7 @@ import { POST } from "@/app/api/admin/sync-recipes/route";
 
 function adminSession(overrides: Record<string, unknown> = {}) {
   return {
-    user: { id: "admin-1", role: "admin", idlemmoToken: "token", ...overrides },
+    user: { id: "admin-1", role: "admin", ...overrides },
   };
 }
 
@@ -78,6 +82,7 @@ function stableCatalogWindows(ids: string[], missing: Set<string>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.getToken.mockResolvedValue("token");
 });
 
 describe("admin sync-recipes route", () => {
@@ -89,15 +94,17 @@ describe("admin sync-recipes route", () => {
   });
 
   it("returns 403 when the user is not an admin", async () => {
-    mocks.getSession.mockResolvedValue({ user: { id: "user-1", role: "user", idlemmoToken: "token" } });
+    mocks.getSession.mockResolvedValue({ user: { id: "user-1", role: "user" } });
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(403);
   });
 
   it("returns 400 when the admin has no IdleMMO token", async () => {
-    mocks.getSession.mockResolvedValue(adminSession({ idlemmoToken: null }));
+    mocks.getSession.mockResolvedValue(adminSession());
+    mocks.getToken.mockResolvedValue(null);
     const response = await POST(makeRequest("page=1&pageSize=80"));
     expect(response.status).toBe(400);
+    expect(mocks.getToken).toHaveBeenCalledWith("admin-1");
     expect(await response.json()).toEqual({ error: "No IdleMMO API token configured" });
   });
 

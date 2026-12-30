@@ -2,7 +2,7 @@
 
 `GET /api/idlemmo/guild/{id}/{resource}?page=N`
 
-Requires an authenticated session and its IdleMMO token. Allowed guild IDs are 4, 697, and 161. Resource is `members` or `activity`; page must be a positive safe integer (default 1, ignored for members). Invalid input returns 400, missing authentication 401, and missing token 400.
+Requires an authenticated session and its stored IdleMMO token (read server-side from `user.idlemmo_token`). Allowed guild IDs are 4, 697, and 161. Resource is `members` or `activity`; page must be a positive safe integer (default 1, ignored for members). Invalid input returns 400, missing authentication 401, and missing token 400.
 
 Returns one upstream members or activity payload and its HTTP status. Forwards `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After`. Responses are private/no-store. Tokens remain server-side; requests use the central server coordinator and receive the browser request's abort signal. Transport failures return 502.
 

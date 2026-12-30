@@ -20,15 +20,10 @@ export async function saveIdleMMOSettings(formData: FormData) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
 
-  const token = (formData.get("token") as string).trim();
+  const token = String(formData.get("token") ?? "").trim();
 
   if (!token) {
-    // Clearing the token also clears the character
-    await updateIdleMMOSettings({
-      userId: session.user.id,
-      token: null,
-      characterId: null,
-    });
+    // Blank submission keeps the stored token; disconnecting is explicit.
     redirect("/dashboard/settings");
   }
 
@@ -42,6 +37,20 @@ export async function saveIdleMMOSettings(formData: FormData) {
     userId: session.user.id,
     token,
     characterId: authResult.character.hashed_id,
+  });
+
+  redirect("/dashboard/settings");
+}
+
+export async function disconnectIdleMMOSettings() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/login");
+
+  // Clearing the token also clears the character
+  await updateIdleMMOSettings({
+    userId: session.user.id,
+    token: null,
+    characterId: null,
   });
 
   redirect("/dashboard/settings");

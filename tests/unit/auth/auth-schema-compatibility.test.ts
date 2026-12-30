@@ -354,4 +354,61 @@ describe("better-auth physical schema compatibility", () => {
     expect(resolved?.user.role).toBe("user");
     expect(resolved?.session.userId).toBe("legacy-user");
   });
+
+  it("never serializes the stored IdleMMO token or character ID into session responses (SEC-M01)", async () => {
+    const db = createSqlite();
+    applyMigrations(db);
+    d1Holder.current = new D1Database(db);
+
+    const auth = await loadAuth();
+    const email = "token.exposure@example.test";
+    const password = "CorrectHorseBattery1!";
+    const signUp = await auth.handler(
+      new Request(`${BASE_URL}/api/auth/sign-up/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE_URL },
+        body: JSON.stringify({
+          email,
+          password,
+          name: "Token Exposure",
+          username: "tokenexposure",
+        }),
+      }),
+    );
+    expect(signUp.status).toBe(200);
+    const cookie = cookiesFrom(signUp);
+    const user = rowFor(db, 'SELECT id FROM "user" WHERE email = ?', email);
+    const userId = String(user?.id);
+
+    const storedToken = "idlemmo-secret-token-value";
+    const storedCharacterId = "stored-character-hash";
+    db.prepare('UPDATE "user" SET idlemmo_token = ?, idlemmo_character_id = ? WHERE id = ?').run(
+      storedToken,
+      storedCharacterId,
+      userId,
+    );
+
+    const sessionResponse = await auth.handler(
+      new Request(`${BASE_URL}/api/auth/get-session`, { headers: { cookie } }),
+    );
+    expect(sessionResponse.status).toBe(200);
+    const rawBody = await sessionResponse.text();
+    expect(rawBody).toContain(email);
+    expect(rawBody).not.toContain(storedToken);
+    expect(rawBody).not.toContain(storedCharacterId);
+    const sessionBody = JSON.parse(rawBody) as { user?: Record<string, unknown> };
+    expect(sessionBody.user).toBeDefined();
+    expect(sessionBody.user).not.toHaveProperty("idlemmoToken");
+    expect(sessionBody.user).not.toHaveProperty("idlemmoCharacterId");
+
+    const serverSession = await auth.api.getSession({ headers: new Headers({ cookie }) });
+    expect(serverSession?.user.id).toBe(userId);
+    expect(serverSession?.user).not.toHaveProperty("idlemmoToken");
+    expect(serverSession?.user).not.toHaveProperty("idlemmoCharacterId");
+
+    // Server-side consumers still read the persisted values through the service.
+    const authUsers = await import("@/lib/services/auth-users.service");
+    expect(await authUsers.getUserIdlemmoToken(userId)).toBe(storedToken);
+    expect(await authUsers.getUserIdlemmoCharacterId(userId)).toBe(storedCharacterId);
+  });
 });

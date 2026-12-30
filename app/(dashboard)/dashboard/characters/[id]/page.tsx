@@ -4,6 +4,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { getCharacterInfo } from "@/lib/idlemmo";
 import { getStoredCharacterPet } from "@/lib/services/character-pets.service";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, Swords, Users, Zap, PawPrint } from "lucide-react";
@@ -67,7 +68,7 @@ export default async function CharacterDetailPage({
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
 
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) redirect("/dashboard/settings");
 
   // Fetch saved pet from DB in parallel with character info

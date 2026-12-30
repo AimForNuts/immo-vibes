@@ -24,6 +24,7 @@ function makeRequest(tier?: string) {
 
 async function loadRoute(options: {
   session?: unknown;
+  token?: string | null;
   historyRow?: PriceRow | null;
   itemRow?: ItemPriceRow | null;
   insertMarketPriceHistory?: ReturnType<typeof vi.fn>;
@@ -32,6 +33,7 @@ async function loadRoute(options: {
   const getLatestMarketPrice = vi.fn(async () => options.historyRow ?? null);
   const getItemById = vi.fn(async () => options.itemRow ?? null);
   const insertMarketPriceHistory = options.insertMarketPriceHistory ?? vi.fn(async () => undefined);
+  const storedToken = options.token === undefined ? "token" : options.token;
 
   vi.doMock("next/headers", () => ({
     headers: vi.fn(async () => new Headers()),
@@ -40,10 +42,13 @@ async function loadRoute(options: {
     auth: {
       api: {
         getSession: vi.fn(async () => options.session ?? {
-          user: { idlemmoToken: "token" },
+          user: { id: "user-1" },
         }),
       },
     },
+  }));
+  vi.doMock("@/lib/services/auth-users.service", () => ({
+    getUserIdlemmoToken: vi.fn(async () => storedToken),
   }));
   vi.doMock("@/lib/services/market-price-history.service", () => ({
     getLatestMarketPrice,
@@ -153,7 +158,7 @@ describe("market price route fallback and cache behavior", () => {
 
   it("does not fetch live tier prices when the signed-in user has no IdleMMO token", async () => {
     const { GET } = await loadRoute({
-      session: { user: { idlemmoToken: null } },
+      token: null,
       historyRow: null,
     });
 

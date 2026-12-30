@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { auth } from "@/lib/auth";
 import { getPreferences } from "@/app/actions/preferences";
 import { getDbCharacters, CACHE_TTL_MS } from "@/lib/services/character-cache";
+import { getUserIdlemmoCharacterId, getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 import { DashboardGrid } from "@/components/dashboard-grid";
 import { CharacterRoster } from "@/app/(dashboard)/dashboard/components/CharacterRoster";
 import type { CachedCharacter } from "@/lib/services/character-cache";
@@ -22,8 +23,10 @@ export default async function DashboardPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
 
-  const token  = session.user.idlemmoToken;
-  const charId = session.user.idlemmoCharacterId;
+  const [token, charId] = await Promise.all([
+    getUserIdlemmoToken(session.user.id),
+    getUserIdlemmoCharacterId(session.user.id),
+  ]);
 
   const prefs = await getPreferences(session.user.id);
 

@@ -40,16 +40,21 @@ function createAuth() {
           required: false,
           input: false,
         },
+        // SEC-M01: never serialize the bearer token or configured character ID
+        // into the session/user JSON returned to clients. Server code reads
+        // them from the database through lib/services/auth-users.service.ts.
         idlemmoToken: {
           type: "string",
           required: false,
           input: false,
+          returned: false,
           fieldName: "idlemmo_token",
         },
         idlemmoCharacterId: {
           type: "string",
           required: false,
           input: false,
+          returned: false,
           fieldName: "idlemmo_character_id",
         },
       },

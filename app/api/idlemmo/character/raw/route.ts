@@ -2,6 +2,7 @@ import type { NextRequest} from "next/server";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { RateLimitError, getCharacterInfo } from "@/lib/idlemmo";
+import { getUserIdlemmoCharacterId, getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 /**
  * Debug endpoint — returns the full character object with all skills/stats keys.
@@ -12,8 +13,10 @@ export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const token = session.user.idlemmoToken;
-  const charId = session.user.idlemmoCharacterId;
+  const [token, charId] = await Promise.all([
+    getUserIdlemmoToken(session.user.id),
+    getUserIdlemmoCharacterId(session.user.id),
+  ]);
   if (!token) return NextResponse.json({ error: "No API token configured" }, { status: 400 });
   if (!charId) return NextResponse.json({ error: "No character ID configured" }, { status: 400 });
 
