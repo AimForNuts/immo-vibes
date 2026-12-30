@@ -84,6 +84,7 @@ Record every Cloudflare resource here as it is created.
 | `d1/migrations/0011_items.sql` | D1 schema for the `items` catalog table |
 | `d1/migrations/0012_market_price_history.sql` | D1 schema for the `market_price_history` table |
 | `d1/migrations/0013_auth.sql` | D1 schema for better-auth `user`, `session`, `account`, and `verification` tables |
+| `d1/migrations/0014_auth_admin_plugin_columns.sql` | Append-only better-auth admin-plugin columns: `user.banned`, `user.banReason`, `user.banExpires`, `session.impersonatedBy` |
 | `lib/db/d1.ts` | Cloudflare D1 binding helper |
 | `lib/storage/r2.ts` | Cloudflare R2 `IMMO_SOURCES_BUCKET` binding helper |
 | `lib/services/sync-r2-snapshots.service.ts` | R2-backed sync source snapshot service |

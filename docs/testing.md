@@ -55,10 +55,11 @@ exact origin before creating or deleting fixture records.
 The seed signs in through the actual login UI. `e2e/local-account.ts` inserts
 credential rows using better-auth's password hashing into the migrated local
 schema; passwords are random and no persistent credentials are committed. This
-is a test fixture, not a registration workaround. Fresh sign-up currently fails
-because better-auth expects `user.banned`, which migration `0013_auth.sql` does
-not define. Correcting that schema is outside the baseline and needs its own
-append-only migration and approval.
+is a test fixture for deterministic permissions/character scenarios, not a
+registration workaround: fresh sign-up works after append-only migration
+`0014_auth_admin_plugin_columns.sql` adds the admin-plugin columns better-auth
+expects (`user.banned`, `user.banReason`, `user.banExpires`,
+`session.impersonatedBy`; see Issue #200).
 
 `e2e/ownership.spec.ts` exercises actual API handlers and local D1: anonymous and
 regular-user authorization, invalid investment input, creation/listing/history,
@@ -97,7 +98,8 @@ latest revision has been executed; see the baseline tracker for dated evidence.
 
 | Functionality | Unit | Local integration / runtime | Browser | Remaining priority |
 |---|:---:|:---:|:---:|---|
-| Login and protected dashboard | — | ✅ `e2e/local.setup.ts` | ✅ login and primary-character heading | Expired sessions, registration and password recovery |
+| Login and protected dashboard | — | ✅ `e2e/local.setup.ts` | ✅ login and primary-character heading | Expired sessions and password recovery |
+| Registration and auth schema compatibility | ✅ `tests/unit/auth/auth-schema-compatibility.test.ts` | ◐ local D1 0014 apply and HTTP sign-up/sign-in/sign-out/session checks (manual) | — | Browser registration UI and password recovery |
 | Role and cron authorization | — | ✅ `e2e/ownership.spec.ts` | ◐ login redirect | Full admin route matrix |
 | Investments and ownership | — | ✅ `e2e/ownership.spec.ts` | ◐ smoke | UI add/remove and persisted reload |
 | Characters and pets | — | — | ◐ smoke with no token | Refresh failures, pet sync/stats and permissions |
@@ -142,6 +144,23 @@ shell overflow is tracked separately in Issue #203 rather than hidden or fixed b
 a TD-02 layout change. Sync Status covers structured outcomes and historical rows
 without `details.outcome`. Existing price/inspect/catalog tests remain required
 to prove the shared admission change is recipe-only.
+
+### Registration and auth schema compatibility
+
+`tests/unit/auth/auth-schema-compatibility.test.ts` imports the real
+`lib/auth.ts` config with only the D1 binding replaced by a `node:sqlite`
+in-memory D1-compatible harness. It applies the tracked migrations in filename
+order and compares every physical `user`/`session`/`account`/`verification`
+column against the real better-auth context table metadata (`ctx.tables`), so a
+future plugin or config change that adds a column fails until a migration
+provides it. Two behavioral cases run through `auth.handler`: a fresh migrated
+schema registers (HTTP 200), stores role `user` with `banned = 0`, resolves and
+ends the session, then signs in again; and a pre-0014 schema with existing
+users, an admin and a session upgrades without losing roles or sessions
+(`banned` backfills to 0, `impersonatedBy` is `NULL`, `findSession` resolves the
+legacy token). The suite fails if `0014_auth_admin_plugin_columns.sql` is
+missing (drift guard lists the four absent columns; sign-up errors with
+`table user has no column named banned`).
 
 Additional existing suites cover validation helpers, shared transport, status,
 rate limits, browser queue, guild progressive loading and R2 snapshots. See

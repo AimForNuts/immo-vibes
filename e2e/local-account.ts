@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createIsolatedWranglerEnvironment } from "./wrangler-environment";
 
-// Seed only credential rows on the migrated schema. Registration is a separate
-// known gap (admin plugin expects user.banned); do not patch the schema here.
+// Seed credential rows directly on the migrated schema for deterministic
+// permissions/character fixtures. Registration works after migration 0014 adds
+// the better-auth admin-plugin columns; do not patch the schema here.
 export async function seedLocalUser(baseURL?: string, options: { primaryCharacter?: boolean } = {}) {
   if (baseURL !== "http://127.0.0.1:3217") throw new Error("Local regression server required");
   const username = `test${randomUUID().slice(0, 8)}`;

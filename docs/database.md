@@ -32,9 +32,9 @@ Cloudflare D1 is the database for app data and better-auth tables. D1 migrations
 | Cached character roster | D1 `characters` | `user_id`, `hashed_id`, `idlemmo_id` (for ordering), `current_status`, `is_member`, `cached_at` |
 | Saved main-pet stats for a character | D1 `character_pets` | `user_id`, `character_hashed_id`, `attack_power`, `protection`, `agility`, `accuracy`, `max_stamina`, `movement_speed`, `critical_chance`, `critical_damage`, `synced_at` |
 | Dungeon catalog (difficulty, duration, loot) | D1 `dungeons` | `id`, `name`, `zone_id`, `difficulty`, `duration_ms`, `loot` |
-| User account/profile and IdleMMO token | D1 `user` | `id`, `email`, `role`, `idlemmo_token`, `idlemmo_character_id` |
-| Auth sessions/accounts/verifications | D1 `session`, D1 `account`, D1 `verification` | better-auth managed columns |
-| Enemy and world boss catalogs | Historical designs below | Not provisioned by migrations 0001–0013 |
+| User account/profile and IdleMMO token | D1 `user` | `id`, `email`, `role`, `banned`, `banReason`, `banExpires`, `idlemmo_token`, `idlemmo_character_id` |
+| Auth sessions/accounts/verifications | D1 `session`, D1 `account`, D1 `verification` | better-auth managed columns incl. `session.impersonatedBy` |
+| Enemy and world boss catalogs | Historical designs below | Not provisioned by migrations 0001–0014 |
 
 ---
 
@@ -480,14 +480,19 @@ Composite PK: `(zone_id, item_hashed_id)`
 
 Managed by **better-auth** against Cloudflare D1 database `immo-web-suite-sync` in production.
 Created by D1 migration `d1/migrations/0013_auth.sql`.
+Append-only migration `d1/migrations/0014_auth_admin_plugin_columns.sql` adds the
+better-auth admin-plugin columns (`user.banned` INTEGER NOT NULL DEFAULT 0,
+`user.banReason` TEXT, `user.banExpires` TEXT, `session.impersonatedBy` TEXT).
+Physical column names are camelCase where better-auth queries them by property
+name. Existing rows backfill to `banned = 0` and `NULL` for the nullable columns.
 
 Do not write to session/account/verification rows directly. Use `auth.api.*` methods.
 App-owned user profile fields (`name`, `email`, `role`, `idlemmo_token`, `idlemmo_character_id`) are updated through `lib/services/auth-users.service.ts`.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `user` | `id`, `name`, `email`, `email_verified`, `username`, `display_username`, `role`, `idlemmo_token`, `idlemmo_character_id`, `created_at`, `updated_at` | better-auth user row plus app role and IdleMMO token fields |
-| `session` | `id`, `token`, `user_id`, `expires_at`, `ip_address`, `user_agent`, `created_at`, `updated_at` | better-auth sessions; `user_id` cascades from `user` |
+| `user` | `id`, `name`, `email`, `email_verified`, `username`, `display_username`, `role`, `banned`, `banReason`, `banExpires`, `idlemmo_token`, `idlemmo_character_id`, `created_at`, `updated_at` | better-auth user row plus app role, IdleMMO token fields and admin-plugin ban state |
+| `session` | `id`, `token`, `user_id`, `expires_at`, `ip_address`, `user_agent`, `created_at`, `updated_at`, `impersonatedBy` | better-auth sessions; `user_id` cascades from `user`; `impersonatedBy` records admin impersonation |
 | `account` | `id`, `account_id`, `provider_id`, `user_id`, `password`, token fields, timestamps | better-auth credentials/accounts; `user_id` cascades from `user` |
 | `verification` | `id`, `identifier`, `value`, `expires_at`, timestamps | better-auth verification/password reset data |
 

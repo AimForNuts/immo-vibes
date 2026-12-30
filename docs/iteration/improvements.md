@@ -180,9 +180,9 @@ characterization tests and `docs/testing.md` before proposing a correction.
 
 | Priority | Area | Outstanding task |
 |---|---|---|
-| P0 | Auth schema | Reconcile better-auth's expected `user.banned` and related plugin columns through a reviewed append-only migration; fresh registration currently fails. |
+| In final review | Auth schema | Reconcile better-auth's expected `user.banned` and related plugin columns through a reviewed append-only migration (#200): `0014_auth_admin_plugin_columns.sql` adds `user.banned`, `user.banReason`, `user.banExpires` and `session.impersonatedBy`; regression coverage in `tests/unit/auth/auth-schema-compatibility.test.ts`; pending review and merge. |
 | Done | Recipe sync | Correct OFFSET pagination over the shrinking missing-result set via stable RECIPE catalog page windows (TD-01). |
-| In final review | Recipe sync outcomes | TD-02 implements ADR-0003; initial QA passed unit/type/lint/workerd/build and 25/26 browser checks. Scoped mobile local-stop usability is integrated; pre-existing shell overflow is Issue #203. |
+| Done | Recipe sync outcomes | TD-02 implements ADR-0003 and merged through PR #205 (`7deabd1`); master workflow run `52398947044` passed type/build, remote migrations, deployment and production smoke. Pre-existing shell overflow is Issue #203. |
 | P1 | Frontend | Retry incomplete market loads and prevent character refresh failures from being announced as success. |
 | P1 | API contracts | Characterize malformed numeric parameters before standardizing parsing; preserve approved response contracts. |
 | P1 | Account admin | Characterize partial email/password update failure and error exposure before changing behavior. |
