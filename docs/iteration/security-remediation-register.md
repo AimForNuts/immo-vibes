@@ -31,10 +31,10 @@ detailed session notes stay out of the repository.
 
 1. Authentication and data protection: M1, M2, M3, L1, L2, L17
 2. Authorization and validation: L4, L5, L6, L7, L8, L9
-6. Close-out (after all waves): L20
 3. Application hardening: M4, M5, L3, L18, L19
 4. CI/CD and infrastructure: M6, L10, L11, L12, L16
 5. Dependency management: M7, L14, L15
+6. Close-out (after all waves): L20
 
 ## Sequencing constraints (shared files)
 
