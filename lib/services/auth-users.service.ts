@@ -87,6 +87,15 @@ export async function getUserIdlemmoToken(userId: string): Promise<string | null
   return row?.idlemmo_token ?? null;
 }
 
+export async function getUserIdlemmoCharacterId(userId: string): Promise<string | null> {
+  const row = await getD1()
+    .prepare(`SELECT idlemmo_character_id FROM "user" WHERE id = ?`)
+    .bind(userId)
+    .first<{ idlemmo_character_id: string | null }>();
+
+  return row?.idlemmo_character_id ?? null;
+}
+
 export async function getAdminUsers(params: {
   page: number;
   pageSize: number;

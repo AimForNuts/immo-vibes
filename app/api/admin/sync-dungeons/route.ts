@@ -5,6 +5,7 @@ import { RateLimitError, getDungeons } from "@/lib/idlemmo";
 import { upsertSyncedDungeons } from "@/lib/services/admin/dungeons.service";
 import { recordSyncLog } from "@/lib/services/admin/sync-logs.service";
 import { storeSyncSnapshotBestEffort } from "@/lib/services/sync-r2-snapshots.service";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 /**
  * POST /api/admin/sync-dungeons
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) {
     return NextResponse.json({ error: "No IdleMMO API token configured" }, { status: 400 });
   }

@@ -262,7 +262,7 @@ Fixed YOU guild selector with one-line collapsible member rows, per-player activ
 | API proxy | `app/api/idlemmo/guild/[id]/[resource]/route.ts` |
 | Component - challenge cost calculator | `app/(dashboard)/dashboard/guild/components/GuildChallengeCostCalculator.tsx` |
 | API - challenge cost calculator | `app/api/guild/challenge-cost/route.ts` |
-| Sidebar nav | `app/(dashboard)/layout.tsx` |
+| Sidebar nav | `app/(dashboard)/layout.tsx` (server: resolves IdleMMO key fingerprint), `components/dashboard-shell.tsx` (client shell) |
 | Dashboard shortcut | `components/dashboard-grid.tsx` |
 | IdleMMO client | `lib/idlemmo.ts` -> `getGuildActivity()`, `getGuildMembers()` |
 | Activity grouping | `lib/domain/guild-activity.ts` -> `attachActivityToMembers()` |
@@ -342,7 +342,9 @@ Account settings and IdleMMO API key configuration.
 | Account service | `lib/services/auth-users.service.ts` |
 | Preferences service | `lib/services/user-preferences.service.ts` → `saveUserLanguage()` |
 
-**DB tables**: D1 `user` (read/write `idlemmoToken`, `idlemmoCharacterId`, `name`), D1 `userPreferences` (write `language`)
+**DB tables**: D1 `user` (read/write `idlemmo_token`, `idlemmo_character_id`, `name` via `lib/services/auth-users.service.ts`; token and character ID are never serialized into the session payload), D1 `userPreferences` (write `language`)
+
+**Behavior**: blank token submission keeps the stored token; the explicit Disconnect action clears token and character ID. The token is never rendered into the settings HTML.
 
 ---
 
@@ -431,7 +433,7 @@ Email/password auth via better-auth.
 | `lib/idlemmo-request-coordinator.ts` | Durable Object: shared FIFO admission, persisted quota/cooldown, bounded upstream fetches, shared status |
 | `lib/services/idlemmo-sync.service.ts` | Bounded sync admission, structured deferral, and sync log/state reporting; recipe-only interruption outcome policy |
 | `lib/domain/recipe-sync-outcome.ts` | Pure recipe counters, authoritative outcome classification and manual page aggregation |
-| `lib/hooks/use-idlemmo-status.ts` | Client subscription, key configuration, and authenticated shared status polling |
+| `lib/hooks/use-idlemmo-status.ts` | Client subscription, key configuration from the server-computed fingerprint (never the token), and authenticated shared status polling |
 | `lib/idlemmo-queue.ts` | Browser FIFO ordering, bounded 429 waiting, duplicate suppression, cancellation, and shared status subscription |
 | `components/idlemmo-rate-limit-indicator.tsx` | Dashboard shared API status, reset countdown, and Cancel this tab control |
 | `app/api/idlemmo/status/route.ts` | Authenticated key-scoped shared status without upstream quota use |

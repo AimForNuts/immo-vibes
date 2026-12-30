@@ -7,13 +7,16 @@ import { Badge } from "@/components/ui/badge";
 import { User } from "lucide-react";
 import { STATUS_DOT_COLOR, STATUS_LABEL_KEY } from "@/lib/game-constants";
 import { refreshCharacters, type CachedCharacter } from "@/lib/services/character-cache";
+import { getUserIdlemmoCharacterId, getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 export default async function CharactersPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
 
-  const token = session.user.idlemmoToken;
-  const charId = session.user.idlemmoCharacterId;
+  const [token, charId] = await Promise.all([
+    getUserIdlemmoToken(session.user.id),
+    getUserIdlemmoCharacterId(session.user.id),
+  ]);
 
   if (!token || !charId) {
     return (

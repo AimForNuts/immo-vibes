@@ -4,7 +4,7 @@ All live IdleMMO callers share a Durable Object per API-key fingerprint. See [ra
 
 ## GET /api/idlemmo/status
 
-Uses the session's configured token. No key or user selector is accepted. Returns 401 without a session, 400 without a token, or 503 if the shared coordinator cannot be read. Responses use `Cache-Control: private, no-store` (errors are also not cached).
+Uses the session user's stored token (read server-side from `user.idlemmo_token`; the session payload never carries it). No key or user selector is accepted. Returns 401 without a session, 400 without a token, or 503 if the shared coordinator cannot be read. Responses use `Cache-Control: private, no-store` (errors are also not cached).
 
 ```json
 {

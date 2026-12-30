@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { getItemById } from "@/lib/services/items.service";
 import { getLatestMarketPrice, insertMarketPriceHistory } from "@/lib/services/market-price-history.service";
 import { forwardIdleMmoRateLimitHeaders, rateLimitedIdleMmoFetch } from "@/lib/idlemmo-rate-limit";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 const IDLEMMO_BASE = "https://api.idle-mmo.com";
 
@@ -60,7 +61,7 @@ export async function GET(
   }
 
   // 3. Tier > 1 cache miss: fetch live from IdleMMO API and persist for future requests
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) {
     return NextResponse.json({ price: null, sold_at: null, quantity: null });
   }

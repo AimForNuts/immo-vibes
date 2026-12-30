@@ -11,7 +11,7 @@ Authorization: session cookie
 
 **Path param**: `id` — the character's `hashed_id`.
 
-**Requires**: valid session and `idlemmoToken` set.
+**Requires**: valid session and a stored IdleMMO token (`user.idlemmo_token`, read server-side).
 
 ## Response
 

@@ -25,7 +25,7 @@ try {
   const port = server.address().port;
   await new Promise((resolve) => server.close(resolve));
   const aliases = Object.fromEntries([
-    "@/lib/auth", "@/lib/services/items.service", "@/lib/services/admin/sync-logs.service",
+    "@/lib/auth", "@/lib/services/auth-users.service", "@/lib/services/items.service", "@/lib/services/admin/sync-logs.service",
     "@/lib/services/sync-r2-snapshots.service", "@opennextjs/cloudflare", "next/server",
   ].map((name) => [name, fixture]));
   await build({

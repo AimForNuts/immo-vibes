@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { getCharacterInfo, getAltCharacters } from "@/lib/idlemmo";
 import { getGearPresets } from "@/lib/services/gear-presets.service";
 import { getItemsByIds } from "@/lib/services/items.service";
+import { getUserIdlemmoCharacterId, getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 import { GearCalculator } from "./GearCalculator";
 
 export default async function GearPage() {
@@ -30,7 +31,10 @@ export default async function GearPage() {
   // Load character list for selector (best-effort — no token = empty list)
   type CharOption = { hashed_id: string; name: string };
   let characters: CharOption[] = [];
-  const { idlemmoToken: token, idlemmoCharacterId: charId } = session.user;
+  const [token, charId] = await Promise.all([
+    getUserIdlemmoToken(session.user.id),
+    getUserIdlemmoCharacterId(session.user.id),
+  ]);
 
   if (token && charId) {
     try {

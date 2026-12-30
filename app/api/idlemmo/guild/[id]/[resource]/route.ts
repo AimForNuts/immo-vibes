@@ -1,13 +1,14 @@
 import type { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { fetchGuildPage } from "@/lib/services/guild-page.service";
+import { getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 export async function GET(request: NextRequest,
   { params }: { params: Promise<{ id: string; resource: string }> }
 ) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const token = session.user.idlemmoToken;
+  const token = await getUserIdlemmoToken(session.user.id);
   if (!token) return Response.json({ error: "No API token" }, { status: 400 });
   const { id, resource } = await params;
   const page = Number(request.nextUrl.searchParams.get("page") ?? "1");

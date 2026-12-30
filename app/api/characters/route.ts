@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { refreshCharacters } from "@/lib/services/character-cache";
+import { getUserIdlemmoCharacterId, getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 
 /**
  * GET /api/characters
@@ -16,8 +17,10 @@ export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return NextResponse.json([], { status: 401 });
 
-  const token  = session.user.idlemmoToken;
-  const charId = session.user.idlemmoCharacterId;
+  const [token, charId] = await Promise.all([
+    getUserIdlemmoToken(session.user.id),
+    getUserIdlemmoCharacterId(session.user.id),
+  ]);
   if (!token || !charId) return NextResponse.json([]);
 
   const chars = await refreshCharacters(session.user.id, charId, token);

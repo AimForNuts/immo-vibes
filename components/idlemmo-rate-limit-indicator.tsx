@@ -3,9 +3,9 @@
 import { Activity } from "lucide-react";
 import { useIdleMmoStatus } from "@/lib/hooks/use-idlemmo-status";
 
-export function IdleMmoRateLimitIndicator({ token }: { token: string | null | undefined }) {
-  const { status, now, cancel } = useIdleMmoStatus(token);
-  if (!token) return null;
+export function IdleMmoRateLimitIndicator({ keyId }: { keyId: string | null | undefined }) {
+  const { status, now, cancel } = useIdleMmoStatus(keyId);
+  if (!keyId) return null;
   const shared = status.shared;
   const until = Math.max(shared?.blockedUntil ?? 0, status.throttled ? status.resetAt * 1000 + 500 : 0);
   const seconds = Math.max(0, Math.ceil((until - now) / 1000));

@@ -8,16 +8,23 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { SettingsAccountForm } from "@/components/settings-account-form";
-import { saveIdleMMOSettings } from "@/app/actions/account";
+import { disconnectIdleMMOSettings, saveIdleMMOSettings } from "@/app/actions/account";
+import {
+  getUserIdlemmoCharacterId,
+  getUserIdlemmoToken,
+} from "@/lib/services/auth-users.service";
 
 export default async function SettingsPage() {
   const t = await getTranslations("settings");
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
 
-  const currentToken       = session.user.idlemmoToken ?? "";
-  const currentCharacterId = session.user.idlemmoCharacterId ?? "";
-  const currentName        = session.user.name ?? session.user.username ?? "";
+  const [currentToken, currentCharacterId] = await Promise.all([
+    getUserIdlemmoToken(session.user.id),
+    getUserIdlemmoCharacterId(session.user.id),
+  ]);
+  const isConnected = Boolean(currentToken);
+  const currentName = session.user.name ?? session.user.username ?? "";
 
   return (
     <div className="max-w-2xl space-y-8">
@@ -53,12 +60,14 @@ export default async function SettingsPage() {
                 id="token"
                 name="token"
                 type="password"
-                defaultValue={currentToken}
-                placeholder="Paste your IdleMMO API token"
+                placeholder={isConnected ? "Token saved — paste a new token to replace it" : "Paste your IdleMMO API token"}
                 autoComplete="off"
               />
               <p className="text-xs text-muted-foreground">
-                Found in your IdleMMO account settings. Leave blank to disconnect.
+                Found in your IdleMMO account settings.{" "}
+                {isConnected
+                  ? "Leave blank to keep your current token."
+                  : "Your token is stored server-side and never shown again."}
               </p>
             </div>
 
@@ -75,10 +84,20 @@ export default async function SettingsPage() {
               </div>
             )}
 
-            <Button type="submit" className="w-fit">
-              {t("save")}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" className="w-fit">
+                {t("save")}
+              </Button>
+            </div>
           </form>
+
+          {isConnected && (
+            <form action={disconnectIdleMMOSettings} className="mt-3">
+              <Button type="submit" variant="outline" className="w-fit">
+                Disconnect
+              </Button>
+            </form>
+          )}
         </CardContent>
       </Card>
     </div>

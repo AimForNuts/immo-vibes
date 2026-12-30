@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useSession } from "@/lib/auth-client";
 import { Users, ChevronDown, ChevronRight, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -14,10 +13,9 @@ interface CharStub {
   imageUrl: string | null;
 }
 
-export function CharactersNav() {
+export function CharactersNav({ hasToken }: { hasToken: boolean }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
-  const { data: session } = useSession();
   const [open, setOpen] = useState(pathname.startsWith("/dashboard/characters"));
   const [chars, setChars] = useState<CharStub[]>([]);
   const [fetched, setFetched] = useState(false); // prevents retry loop on failure
@@ -28,16 +26,14 @@ export function CharactersNav() {
     : null;
 
   useEffect(() => {
-    if (!open || fetched) return;
-    const token = session?.user?.idlemmoToken;
-    if (!token) return;
+    if (!open || fetched || !hasToken) return;
 
     setFetched(true); // mark before fetch so failure doesn't cause unbounded retries
     fetch("/api/characters")
       .then((r) => r.json())
       .then((data) => { if (Array.isArray(data)) setChars(data); })
       .catch(() => {});
-  }, [open, session, fetched]);
+  }, [open, hasToken, fetched]);
 
   return (
     <div>

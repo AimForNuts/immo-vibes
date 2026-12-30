@@ -93,7 +93,7 @@ Core files:
 Data:
 
 - `user`, `session`, `account`, `verification`
-- `user.idlemmoToken`, `user.idlemmoCharacterId`, `user.name`
+- `user.idlemmo_token`, `user.idlemmo_character_id`, `user.name`
 - `user_preferences.language`
 
 Known scope:
@@ -101,6 +101,8 @@ Known scope:
 - Email/password auth is active.
 - Password recovery uses better-auth reset tokens and optional Resend email delivery.
 - Locale is cookie-backed and synced to preferences.
+- IdleMMO token and character ID are server-only: better-auth excludes them from the session payload (`returned: false`), and server code reads them through `lib/services/auth-users.service.ts`. The settings page never renders the token; the browser only consumes a server-computed key fingerprint.
+- Saving the settings form with a blank token field keeps the stored token unchanged; the explicit Disconnect action clears both token and character ID.
 
 ### Dashboard Home
 
@@ -178,7 +180,7 @@ Data:
 Behavior:
 
 - Tier 1 prices can fall back to `items.last_sold_price`.
-- Tier > 1 cache misses can fetch live market history with the session user's IdleMMO token and persist the result.
+- Tier > 1 cache misses can fetch live market history with the session user's stored IdleMMO token (read server-side) and persist the result.
 - Admin users can associate ORE, LOG, and FISH items with zones.
 
 ### Investments

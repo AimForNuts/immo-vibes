@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getCharacterInfo, getAltCharacters, getEnemies } from "@/lib/idlemmo";
+import { getUserIdlemmoCharacterId, getUserIdlemmoToken } from "@/lib/services/auth-users.service";
 import { ENEMY_COMBAT_STATS } from "@/data/enemy-combat-stats";
 import { CombatPlanner } from "./CombatPlanner";
 
@@ -9,7 +10,10 @@ export default async function CombatPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
 
-  const { idlemmoToken: token, idlemmoCharacterId: charId } = session.user;
+  const [token, charId] = await Promise.all([
+    getUserIdlemmoToken(session.user.id),
+    getUserIdlemmoCharacterId(session.user.id),
+  ]);
 
   type CharOption = { hashed_id: string; name: string };
   let characters: CharOption[] = [];

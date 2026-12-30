@@ -3,20 +3,14 @@
 import { useEffect, useState } from "react";
 import { idleMmoQueue } from "@/lib/idlemmo-queue";
 
-export function useIdleMmoStatus(token: string | null | undefined) {
+export function useIdleMmoStatus(keyId: string | null | undefined) {
   const [status, setStatus] = useState(() => idleMmoQueue.getStatus());
   const [now, setNow] = useState(0);
   useEffect(() => idleMmoQueue.subscribe(setStatus), []);
   useEffect(() => {
-    let cancelled = false;
-    if (!token) { idleMmoQueue.setApiKey(null); return; }
-    crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)).then((digest) => {
-      const keyId = Array.from(new Uint8Array(digest.slice(0, 12)))
-        .map((byte) => byte.toString(16).padStart(2, "0")).join("");
-      if (!cancelled) idleMmoQueue.setApiKey(keyId);
-    });
-    return () => { cancelled = true; };
-  }, [token]);
+    // SEC-M01: the browser only receives the server-computed key fingerprint.
+    idleMmoQueue.setApiKey(keyId ?? null);
+  }, [keyId]);
 
   useEffect(() => {
     if (!status.keyId) return;

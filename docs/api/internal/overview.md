@@ -42,7 +42,7 @@ All routes require an authenticated session (managed by better-auth) unless stat
 Two layers of authentication apply:
 
 1. **Session** — a better-auth session cookie. All routes return `401` if the session is missing.
-2. **IdleMMO token** — stored per-user in `user.idlemmo_token`. Routes that proxy to IdleMMO return `400` if the token is not set. Users configure this in Settings.
+2. **IdleMMO token** — stored per-user in `user.idlemmo_token` and read server-side via `lib/services/auth-users.service.ts` (`getUserIdlemmoToken`). It is never serialized into the session payload (`returned: false` in `lib/auth.ts`); browser code only receives the derived key fingerprint. Routes that proxy to IdleMMO return `400` if the token is not set. Users configure this in Settings.
 
 Routes that hit the local database only need (1). Routes that proxy to IdleMMO need both.
 

@@ -8,10 +8,18 @@ const logs: Array<Record<string, unknown>> = [];
 export function setFixtureEnv(env: FixtureEnv) { environment = env; }
 export function getCloudflareContext() { return { env: environment }; }
 export const NextResponse = Response;
+// SEC-M01: the session no longer carries the IdleMMO token; routes read it via the service and
+// the runtime fixture keys the token off the user id.
 export const auth = { api: { getSession: async ({ headers }: { headers: Headers }) => {
   const token = headers.get("authorization")?.replace(/^Bearer /, "");
-  return token ? { user: { id: headers.get("x-runtime-user-id") ?? "runtime-test-user", role: "admin", idlemmoToken: token } } : null;
+  return token ? { user: { id: token, role: "admin" } } : null;
 } } };
+export async function getUserIdlemmoToken(userId: string) {
+  return userId || null;
+}
+export async function getUserIdlemmoCharacterId() {
+  return null;
+}
 export async function upsertCatalogItems(rows: Array<Record<string, unknown> & { hashedId: string }>) {
   for (const row of rows) savedItems.set(row.hashedId, row);
 }

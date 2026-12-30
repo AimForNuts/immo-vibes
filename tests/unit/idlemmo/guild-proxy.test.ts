@@ -1,14 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ getSession: vi.fn(), fetchGuildPage: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getSession: vi.fn(), fetchGuildPage: vi.fn(), getToken: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: mocks.getSession } } }));
+vi.mock("@/lib/services/auth-users.service", () => ({ getUserIdlemmoToken: mocks.getToken }));
 vi.mock("@/lib/services/guild-page.service", () => ({ fetchGuildPage: mocks.fetchGuildPage }));
 import { GET } from "@/app/api/idlemmo/guild/[id]/[resource]/route";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.getSession.mockResolvedValue({ user: { idlemmoToken: "player-token" } });
+  mocks.getSession.mockResolvedValue({ user: { id: "user-1" } });
+  mocks.getToken.mockResolvedValue("player-token");
 });
 
 it("rejects unauthenticated requests before calling IdleMMO", async () => {
@@ -25,7 +27,7 @@ it("rejects missing tokens and invalid guild, resource, or page inputs", async (
       { params: Promise.resolve({ id, resource }) });
     expect(result.status).toBe(400);
   }
-  mocks.getSession.mockResolvedValue({ user: { idlemmoToken: null } });
+  mocks.getToken.mockResolvedValue(null);
   const result = await GET(new NextRequest("https://example.test/api/idlemmo/guild/4/members"),
     { params: Promise.resolve({ id: "4", resource: "members" }) });
   expect(result.status).toBe(400);
