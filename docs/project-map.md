@@ -410,7 +410,7 @@ Email/password auth via better-auth.
 | Password reset email delivery | `lib/services/password-reset-email.ts` |
 
 **DB tables**: D1 `user`, D1 `session`, D1 `account`, D1 `verification`
-**D1 migration**: `d1/migrations/0013_auth.sql`
+**D1 migration**: `d1/migrations/0013_auth.sql`, `d1/migrations/0014_auth_admin_plugin_columns.sql`
 **Account service**: `lib/services/auth-users.service.ts`
 **External services**: Resend API when `RESEND_API_KEY` and `PASSWORD_RESET_EMAIL_FROM` are configured; development logs reset links when email is not configured.
 **Docs**: better-auth — use context7 before modifying
@@ -498,6 +498,7 @@ smoke sets the production `BASE_URL`. See [testing](testing.md) for safety bound
 | `e2e/smoke.spec.ts` | Unauthenticated redirect plus status, route, main and heading assertions |
 | `tests/unit/cron/` | Current price/recipe cron outcomes, deferral and stable-window pagination |
 | `tests/unit/domain/recipe-sync-outcome.test.ts` | Pure recipe outcome, page aggregation and inspect-payload validation scenarios |
+| `tests/unit/auth/auth-schema-compatibility.test.ts` | Real better-auth config against tracked migrations: physical-column drift guard, fresh registration flow and pre-0014 upgrade path |
 | `e2e/recipe-sync-outcomes.spec.ts` | Intercepted admin recipe aggregation, retry/local-stop and Sync Status outcome scenarios |
 | `scripts/test-idlemmo-runtime.mjs` | Native workerd catalog/recipe regression runner (`npm run test:runtime`); uses the deployment compatibility date |
 | `tests/runtime/idlemmo-sync.worker.ts` | HTTP entry into actual manual catalog/recipe routes with a real coordinator/Durable Object |

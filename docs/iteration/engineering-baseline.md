@@ -8,9 +8,17 @@ database semantics. Phase 3 correctness fixes require separate approval.
 sync pagination without changing quota, deadline, cancellation, retry or `NONE`
 sentinel semantics.
 
-**Active approval:** TD-02 / P0-02 — explicit recipe outcomes with compatible
+**Completed approval:** TD-02 / P0-02 — explicit recipe outcomes with compatible
 HTTP, validated `NONE` writes and accurate admin consumers. ADR-0003 records the
-contract. Non-recipe behavior and all listed follow-up issues remain excluded.
+contract. Merged through PR #205 (`7deabd1`); master workflow run `52398947044`
+passed type/build, remote D1 migrations, deployment and production smoke.
+Non-recipe behavior and all listed follow-up issues remain excluded.
+
+**Active approval:** #200 registration schema reconciliation — append-only
+migration `d1/migrations/0014_auth_admin_plugin_columns.sql` adding `user.banned`,
+`user.banReason`, `user.banExpires` and `session.impersonatedBy`, plus durable
+schema-compatibility regression coverage. Historical migrations and
+`lib/auth.ts` remain unchanged.
 
 **Owner:** technical lead. Update this record with evidence, decisions, blockers
 and handoff state. `docs/testing.md` owns the durable test/coverage strategy;
@@ -24,7 +32,7 @@ this file records delivery status rather than duplicating it.
 | 1 — documentation and ADRs | Complete | Reconciled setup, service/persistence, game mechanics, feature and backlog references. Added `docs/testing.md`, two ADRs and this tracker. No duplicate architecture/backlog manual added. New-document links and workflow YAML parsed successfully; merged through PR #184. |
 | 2 — regression safety | Complete | The phase 2 candidate passed lint and TypeScript, all 21 unit files / 134 tests (including 15 cron characterizations), all 15 Playwright checks, native workerd and build. Merged through PR #184; the PR #185 smoke-heading follow-up and production verification passed. |
 | 3 — TD-01 / P0-01 recipe pagination | Complete — merged, deployed and healthy | PR #186 merged as `b31c59b91044e0239aaf8baa0d9094ff582b4076`; `origin/master` matched. Master CI run `51597788175` passed build/tests, remote D1 migrations, Cloudflare deployment and 9/9 production smoke checks. Cloudflare version `7b4f5cf4-8cc9-4dee-ab5a-e8bb29cdd664`; read-only production `/` and `/login` returned HTTP 200. Prior independent review and local-D1/route QA evidence is below. |
-| 3 — TD-02 / P0-02 recipe outcomes | In final review — scoped QA correction integrated | Initial candidate `de20c80` passed unit/type/lint/workerd/build and independent static review; initial QA passed 25/26 browser checks. Pre-existing shell overflow is tracked in #203 and dependency findings in #204. Concise accessible local Stop and 320px normal-scroll usability coverage are integrated. Final independent review and full QA on the new delivery HEAD remain required. |
+| 3 — TD-02 / P0-02 recipe outcomes | Complete — merged, deployed and healthy | PR #205 merged as `7deabd18a934d7597c1d8ca16e0a8d7639bd0e76` (2026-12-28T22:26:37Z); master run `52398947044` passed type check/build, remote D1 migrations, deployment and production smoke. Pre-existing shell overflow is tracked in #203 and dependency findings in #204. |
 
 ## TD-02 / P0-02 delivery and finding disposition
 
@@ -86,7 +94,7 @@ this file records delivery status rather than duplicating it.
 | [#197](https://github.com/AimForNuts/immo-vibes/issues/197) | P2 | Maintain supported GitHub Actions runtime versions without changing CI/deploy boundaries. |
 | [#198](https://github.com/AimForNuts/immo-vibes/issues/198) | P2 | Resolve logo aspect-ratio warning separately from toolchain diagnostics. |
 | [#199](https://github.com/AimForNuts/immo-vibes/issues/199) | P1 | Fix guarded publisher branch-protection verification HTTP 404 without weakening fail-closed safeguards. |
-| [#200](https://github.com/AimForNuts/immo-vibes/issues/200) | P0 | Reconcile better-auth registration schema; pre-existing registration blocker remains outside TD-02. |
+| [#200](https://github.com/AimForNuts/immo-vibes/issues/200) | P0 | Reconcile better-auth registration schema; implemented by append-only migration `0014_auth_admin_plugin_columns.sql` and `tests/unit/auth/auth-schema-compatibility.test.ts` (Phase 2, pending review/merge; issue stays open until merged and deployed). |
 | [#201](https://github.com/AimForNuts/immo-vibes/issues/201) | P2 | Evaluate optional empty catalog-window optimization retained from TD-01; no correctness defect. |
 | [#202](https://github.com/AimForNuts/immo-vibes/issues/202) | P1 | Characterize non-recipe outcome semantics before any shared contract change; TD-02 must not alter those jobs. |
 | [#203](https://github.com/AimForNuts/immo-vibes/issues/203) | P2 | Fix pre-existing narrow-viewport dashboard/admin overflow found by QA; TD-02 keeps local Stop usable by normal scrolling and makes no shared shell change. |
@@ -184,6 +192,46 @@ this file records delivery status rather than duplicating it.
   TD-02 had not started at the TD-01 verification boundary; its current delivery
   state is tracked above.
 
+## #200 registration schema reconciliation record
+
+- **Scope:** append-only migration adding the four better-auth admin-plugin
+  columns to the existing 0013 auth tables. `0013_auth.sql` and `lib/auth.ts` are
+  unchanged; existing users, roles and sessions are preserved. No UI change.
+- **Migration:** `d1/migrations/0014_auth_admin_plugin_columns.sql` —
+  `user.banned` (INTEGER NOT NULL DEFAULT 0), `user.banReason` (TEXT),
+  `user.banExpires` (TEXT), `session.impersonatedBy` (TEXT). Column names are
+  physical camelCase because better-auth queries them by field name.
+- **Production schema check (read-only, 2026-12-30):** remote `pragma_table_info`
+  via `wrangler d1 execute --remote --command` returned `changed_db: false`,
+  `rows_written: 0`. Production `user` had 12 columns
+  (`id,name,email,email_verified,image,username,display_username,role,idlemmo_token,idlemmo_character_id,created_at,updated_at`)
+  and `session` had 8
+  (`id,expires_at,token,created_at,updated_at,ip_address,user_agent,user_id`), so
+  all four target columns are absent in production and no duplicate-column risk
+  exists. No remote migration, write, secret read or production data access
+  occurred.
+- **Local migration apply:** `wrangler d1 migrations apply immo-web-suite-sync
+  --local` (isolated Wrangler home, remote token unset) applied `0014` on top of
+  local 0001–0013: "5 commands executed successfully"; local pragma confirmed all
+  four columns present.
+- **Genuine local registration (2026-12-30, `next dev` 127.0.0.1:3217 with
+  local simulated D1):** `POST /api/auth/sign-up/email` → 200 with new row
+  `role='user'`, `banned=0`, `banReason=null`, `banExpires=null` and a credential
+  `account` row; `GET /api/auth/get-session` 200; `POST /api/auth/sign-out` 200
+  then `get-session` returns `null`; `POST /api/auth/sign-in/username` 200 and
+  session resolves; `GET /api/admin/users` with the non-admin cookie → 403;
+  separately seeded credential-only account signs in 200 with `role='user'`,
+  `banned=0`. Synthetic rows were removed from local D1 after the check.
+- **Regression test:** `tests/unit/auth/auth-schema-compatibility.test.ts`
+  (real `lib/auth.ts`, in-memory `node:sqlite` D1-compatible binding) — 3/3
+  passed. Guard-fail proof: with `0014` temporarily removed, all 3 failed — drift
+  guard listed exactly `user.banned`, `user.banReason`, `user.banExpires`,
+  `session.impersonatedBy`; registration logged `table user has no column named
+  banned`; upgrade case failed `no such column: banned`.
+- **Outstanding:** independent review/QA on the delivery HEAD, PR merge and the
+  master workflow (remote migration + deploy + smoke) are still required. #200
+  remains open until then.
+
 ## Completed specialist work — phases 0–2
 
 - **Frontend:** route-specific smoke assertions; deterministic market search,
@@ -258,7 +306,7 @@ this file records delivery status rather than duplicating it.
 
 | Item | Impact | Disposition |
 |---|---|---|
-| Fresh registration receives HTTP 422 because better-auth expects `user.banned`, absent from `d1/migrations/0013_auth.sql` | Reproducible registration/schema mismatch | Tracked as P0 [#200](https://github.com/AimForNuts/immo-vibes/issues/200). Local test seeding is not a fix; TD-02 makes no schema/auth change. |
+| Fresh registration received HTTP 422 because better-auth expects `user.banned`, absent from `d1/migrations/0013_auth.sql` | Reproducible registration/schema mismatch | Addressed in P0 [#200](https://github.com/AimForNuts/immo-vibes/issues/200) by append-only `d1/migrations/0014_auth_admin_plugin_columns.sql` (four admin-plugin columns) and `tests/unit/auth/auth-schema-compatibility.test.ts`. Read-only production schema checks confirmed all four columns were absent, so the ALTERs apply cleanly. Deployment sequencing: the existing master workflow applies `0014` to remote D1 before deploying; the D1 migration tracker records a file only when it completes. If a manual/interrupted run reports `duplicate column name` on an `ALTER TABLE ... ADD COLUMN`, re-check `pragma_table_info('user')`/`pragma_table_info('session')` before retrying or marking the migration applied — do not edit `0013_auth.sql` or the failed `0014` file. |
 | Recipe OFFSET pagination skipped rows as successful writes shrank the query result | Synchronization completeness defect | Resolved by PR #186 and deployed through merge `b31c59b91044e0239aaf8baa0d9094ff582b4076`; master CI/CD and production health checks passed. Production smoke did not invoke recipe synchronization. |
 | Corrected recipe SQL is mocked in committed route unit tests | A future query-only regression would not fail those unit tests | TD-01 executed QA evidence remains below; durable automation is P1 [#189](https://github.com/AimForNuts/immo-vibes/issues/189). |
 | Cron counters could accompany `done`/HTTP 200 after failures | Business outcomes were indistinguishable without counters | TD-02 implements ADR-0003: authoritative outcome, `failed` cron state for partial/total failure, and compatible HTTP. Scheduler visibility is #190. |
