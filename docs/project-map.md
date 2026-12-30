@@ -23,6 +23,7 @@ Dedicated project specs and improvement backlog for planning future work.
 | Product/architecture specs | `docs/iteration/project-specs.md` |
 | Improvement backlog | `docs/iteration/improvements.md` |
 | Progress, evidence and blockers | `docs/iteration/engineering-baseline.md` |
+| Security remediation register | `docs/iteration/security-remediation-register.md` |
 | Architecture decisions | `docs/adr/README.md` (ADR-0003 owns recipe outcome semantics) |
 | Functional strategy and coverage map | `docs/testing.md` |
 

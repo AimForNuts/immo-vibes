@@ -19,7 +19,7 @@ detailed session notes stay out of the repository.
 
 ## Delivery model
 
-- Waves per approved plan; two implementation lanes; one branch per ticket,
+- Waves per approved plan; two planned implementation lanes (execution is serialized, see below); one branch per ticket,
   published via the guarded publisher. **Sandbox constraint:** file-editing
   tools are restricted to the coordination worktree, so implementation is
   serialized through that worktree (one branch checked out at a time); review,
@@ -30,7 +30,8 @@ detailed session notes stay out of the repository.
 ## Waves
 
 1. Authentication and data protection: M1, M2, M3, L1, L2, L17
-2. Authorization and validation: L4, L5, L6, L7, L8, L9, L20
+2. Authorization and validation: L4, L5, L6, L7, L8, L9
+6. Close-out (after all waves): L20
 3. Application hardening: M4, M5, L3, L18, L19
 4. CI/CD and infrastructure: M6, L10, L11, L12, L16
 5. Dependency management: M7, L14, L15
@@ -68,7 +69,7 @@ detailed session notes stay out of the repository.
 | L12 | #227 | 4 | Confirmed defect | fullstack-developer | chore/sec-l12-build-secret-scoping | READY | after L11 | — | — | queue |
 | L14 | #228 | 5 | Confirmed defect (hygiene) | fullstack-developer | chore/sec-l14-shadcn-dev-dep | READY | first package.json change | — | — | queue |
 | L15 | #229 | 5 | Confirmed defect (hygiene) | fullstack-developer | chore/sec-l15-engine-constraints | READY | after L14 | — | — | queue |
-| L16 | #230 | 4 | Accepted limitation / posture | tech-lead | docs only | READY | none | — | — | docs update |
+| L16 | #230 | 4 | Accepted limitation / posture | tech-lead | chore/sec-l16-staging-posture-docs | READY | none | — | — | docs update |
 | L17 | #231 | 1 | Confirmed defect | fullstack-developer | fix/sec-l17-reset-link-logging | READY | none | — | — | queue |
 | L18 | #232 | 3 | Suspected defect | fullstack-developer | fix/sec-l18-neutral-auth-responses | READY | verify pinned framework behaviour first | — | — | queue |
 | L19 | #233 | 3 | Suspected defect | backend-developer | fix/sec-l19-auth-hardening-config | READY | after M2; verify pinned defaults first | — | — | queue |
